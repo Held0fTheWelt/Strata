@@ -777,7 +777,8 @@ INFO after:  ${JSON.stringify(sel1.slice(0, 40))} ... ${JSON.stringify(sel1.slic
 
 cases['pause-for-update'] = async () => {
   const page = await open('light', 900, 720, [chat('pause-chat', 'Update', [])], { prefs: { language: 'de' }, locale: 'de-DE' });
-  const button = page.getByRole('button', { name: 'Für Update pausieren', exact: true });
+  const toolbar = page.locator('.chat-toolbar__conversation');
+  const button = toolbar.getByRole('button', { name: 'Für Update pausieren', exact: true });
   await button.waitFor({ state: 'visible' });
   await shot(page, 'pause-for-update');
   await page.setViewportSize({ width: 390, height: 800 });
@@ -788,6 +789,20 @@ cases['pause-for-update'] = async () => {
   const result = await response;
   check(result.ok() && existsSync((await result.json()).checkpoint), 'the visible German chat button saves a checkpoint');
   await page.getByText('Arbeitsstand gesichert. Bereit für das Update.', { exact: true }).waitFor();
+  const resume = toolbar.getByRole('button', { name: 'Agenten fortsetzen', exact: true });
+  await resume.waitFor({ state: 'visible' });
+  await page.reload();
+  await resume.waitFor({ state: 'visible' });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const sidebarResume = page.locator('.nav-update-btn[data-paused="true"]');
+  await sidebarResume.waitFor({ state: 'visible' });
+  check(await sidebarResume.getAttribute('title') === 'Die pausierten Agenten wieder arbeiten lassen',
+    'the sidebar and toolbar recover the same paused status after reload');
+  const resumeResponse = page.waitForResponse(r => r.url().endsWith('/api/chat/resume-after-update') && r.request().method() === 'POST');
+  await resume.click();
+  check((await resumeResponse).ok(), 'the chat button resumes the paused agents');
+  await button.waitFor({ state: 'visible' });
+  await sidebarResume.waitFor({ state: 'hidden' });
   await page.context().close();
 };
 

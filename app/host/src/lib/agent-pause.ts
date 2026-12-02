@@ -1,9 +1,33 @@
+import { useEffect, useState } from 'react';
 import { api } from './client';
+import { useNative } from './native';
 import { pushToast } from './store';
 
 /** Broadcast whether the host currently holds the agent update pause. */
 export function announcePaused(paused: boolean) {
   window.dispatchEvent(new CustomEvent('strata:agents-paused', { detail: paused }));
+}
+
+/** The host-wide pause is shared by the toolbar, sidebar and slash commands. */
+export function useAgentUpdatePause() {
+  const [paused, setPaused] = useState(false);
+  const updateRunning = useNative(n => !!n?.jobs.some(job => job.kind === 'update-strata' && job.state === 'running'));
+  useEffect(() => {
+    let current = true;
+    const changed = (event: Event) => {
+      current = false;
+      setPaused((event as CustomEvent<boolean>).detail === true);
+    };
+    window.addEventListener('strata:agents-paused', changed);
+    api.get<{ paused?: boolean }>('/api/agent/status').then(status => {
+      if (current) setPaused(status.paused === true);
+    }, () => { /* Keep the last host state when a read fails. */ });
+    return () => {
+      current = false;
+      window.removeEventListener('strata:agents-paused', changed);
+    };
+  }, [updateRunning]);
+  return { paused, updateRunning };
 }
 
 /** Whether the host still holds the pause; true when unreachable so Resume stays available. */

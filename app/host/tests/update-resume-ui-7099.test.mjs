@@ -48,9 +48,12 @@ test('the host route resumes only when no "Update Strata" job is running; the pa
   assert.match(chat, /text === '\/resume-agents'/);
   assert.match(chat, /id: 'resume-agents', label: '\/resume-agents', hint: 'Let the paused agents work again'/);
   assert.match(chat, /onResumeAfterUpdate=\{resumeAfterUpdate\}/);
-  assert.match(card, /\/api\/agent\/status/);
+  const toolbar = src('../src/components/ChatToolbar.tsx');
+  assert.match(pauseLib, /api.get<\{ paused\?: boolean \}>\('\/api\/agent\/status'\)/);
+  assert.match(toolbar, /useAgentUpdatePause\(\)/);
+  assert.match(card, /useAgentUpdatePause\(\)/);
   assert.match(card, /tr\(isResumeOnly \? 'Resume agents' : 'Update available'\)/);
-  assert.match(card, /if \(paused\) \{ if \(await resumeAfterUpdate\(\)\) setPaused\(false\); \}/);
+  assert.match(card, /await resumeAfterUpdate\(\)/);
 });
 
 test('every new sentence has a key and a real translation in all nine other languages', () => {

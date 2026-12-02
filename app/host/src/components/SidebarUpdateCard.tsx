@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { tr } from '../lib/i18n';
-import { api } from '../lib/client';
 import { nativeAction, useNative, type NativeJob } from '../lib/native';
-import { resumeAfterUpdate } from '../lib/agent-pause';
+import { resumeAfterUpdate, useAgentUpdatePause } from '../lib/agent-pause';
 import { fetchUpdateCheck, publishUpdateCheck, useInstalledVersions, useLastUpdateCheck, useStrataUpdateWaiting } from '../lib/update-check';
 import { flushSessions, getState, pushToast } from '../lib/store';
 import { plainFailureText } from '../lib/plain-errors';
@@ -18,7 +17,7 @@ import { Icon } from './ui';
  * update, restarts Strata, and restores the exact model configuration and open chat/window.
  */
 export function SidebarUpdateCard({ collapsed }: { collapsed: boolean }) {
-  const [paused, setPaused] = useState(false);
+  const { paused } = useAgentUpdatePause();
   const [pausing, setPausing] = useState(false);
   const [starting, setStarting] = useState(false);
   const watchedJobId = useRef<string | null>(null);
@@ -28,14 +27,6 @@ export function SidebarUpdateCard({ collapsed }: { collapsed: boolean }) {
   const hasRelevantJobs = useNative(n => !!n?.jobs?.some(j => j.kind === 'update-strata' || j.id === watchedJobId.current));
   const appUpdateOffer = useNative(n => n?.engine?.updateAvailable?.app ?? '');
   const native = useNative(n => (hasRelevantJobs ? n : null));
-
-  useEffect(() => {
-    let alive = true;
-    api.get<{ paused?: boolean }>('/api/agent/status').then(s => { if (alive) setPaused(s.paused === true); }, () => { /* keep default */ });
-    const changed = (e: Event) => setPaused((e as CustomEvent<boolean>).detail === true);
-    window.addEventListener('strata:agents-paused', changed);
-    return () => { alive = false; window.removeEventListener('strata:agents-paused', changed); };
-  }, []);
 
   const runningJob = native?.jobs?.find(j => j.kind === 'update-strata' && j.state === 'running') ?? null;
 
@@ -90,7 +81,7 @@ export function SidebarUpdateCard({ collapsed }: { collapsed: boolean }) {
   const handleResume = async () => {
     setPausing(true);
     try {
-      if (paused) { if (await resumeAfterUpdate()) setPaused(false); }
+      await resumeAfterUpdate();
     } finally {
       setPausing(false);
     }
