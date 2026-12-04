@@ -121,14 +121,10 @@ test('liquid.css defines Liquid Glass × Studio tokens, concentric radii, scroll
   }
 });
 
-test('Chat.tsx collapses Work log by default and keeps composer__hint-action on the no-model hint', () => {
+test('Chat.tsx collapses the structured work log, opens raw activity only during a live turn without stages, and keeps the model hint', () => {
   const chat = read('src/screens/Chat.tsx');
-  assert.match(chat, /<details\s+className="activity-history">/, 'activity-history renders as a collapsed <details>');
-  assert.doesNotMatch(
-    chat,
-    /<details\s+className="activity-history"[^>]*\bopen=/,
-    'activity-history must not force open={m.streaming}',
-  );
+  const logs = [...chat.matchAll(/<details\s+className="activity-history"([^>]*)>/g)];
+  assert.deepEqual(logs.map(match => match[1].trim()), ['', 'open={m.streaming && !stageSummary}']);
 
   const hintLine = chat
     .split('\n')

@@ -125,3 +125,6 @@ node_modules/
 /terminal/.venv-build/
 /.venv-build/
 app/host/Microsoft/Windows/PowerShell/ModuleAnalysisCache
+
+# scratch folder of local audit scripts (never committed)
+_tmp_audit/
