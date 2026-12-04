@@ -8,6 +8,18 @@
 <h3 align="center">Run powerful AI on your own computer.</h3>
 <p align="center">Chat, code and work with images, locally.</p>
 
+## What is different about this fork
+
+These are the changes we carry on top of Strata 0.2.25. The download badges below point to upstream releases.
+
+- **Pause and resume from chat.** Use **Pause for update** in the chat toolbar to save a checkpoint. The toolbar and sidebar show the same pause state after a page reload. Choose **Resume agents** to continue.
+- **Follow a turn as it happens.** Thinking, tool activity and answer text appear in the order they arrive. A quiet turn shows elapsed time, and saved chats can recover from malformed message blocks.
+- **Choose what an agent remembers.** Working memory is opt-in in this fork. Set `STRATA_AGENT_WORKING_MEMORY=1` for a brief from the current session, or `STRATA_AGENT_EXPERIENCE=1` to recall relevant earlier fixes across chats. [Agent settings](docs/AI_REFERENCE.md#agent-working-memory)
+- **Leave room for the reply.** The server checks the agent's requested answer reserve against the fully rendered prompt, including when the client leaves the output limit open. If the reserve cannot fit, the agent receives a context-overflow response so it can compact the conversation.
+- **Keep eligible snapshots on SSD.** A single-stage conversation snapshot larger than the RAM cache budget can use the SSD tier when its capacity, cost and physical-memory checks pass.
+- **Shut down cleanly during startup.** Closing the host cancels an in-progress Harness start and waits for cleanup.
+- **Import task-specific workflows.** The fork includes individual skills for software delivery, architecture, database work, research and planning. [Workflow catalog](skills/README.md)
+
 <p align="center">
   <a href="#models">Models</a> · <a href="#install"><b>Install</b></a> ·
   <a href="#hardware">Hardware</a> · <a href="#tools">Tools</a> ·
