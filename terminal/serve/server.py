@@ -321,7 +321,7 @@ from serve.server_parts.openai_api import (  # noqa: F401  (moved unchanged, fil
     openai_collect,
 )
 from serve.frontend import (CALL_END, CALL_START, FUNC_END, FUNC_START, THINK_END, ChatTemplate, Event,  # noqa: E402
-                            Hy4OutputParser, InklingOutputParser, JsonOutputParser, OutputParser,
+                            Hy4OutputParser, InklingOutputParser, JsonOutputParser, OutputParser, TemplateRequestError,
                             parser_for_template, anthropic_to_messages, anthropic_tools,
                             forced_call, images_of, literal_tags, mark_think_literals, openai_to_messages, require_messages,
                             tool_choice_of, unmark_think_literals, thinking_enabled)
@@ -6187,7 +6187,11 @@ class Service:
             if self.inkling:
                 marked = inkling_dialect.prepare_messages(marked)
                 kw = inkling_dialect.template_kwargs(kw)
-            text = self.template.render(marked, tools=marked_tools, **kw)
+            try:
+                text = self.template.render(marked, tools=marked_tools, **kw)
+            except TemplateRequestError:
+                # A template may require a user turn in the prefix. The full prompt already rendered.
+                return []
             cut = text.find(self.PREFIX_END)
             if cut >= 0:
                 text = text[:cut]

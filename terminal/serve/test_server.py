@@ -1873,6 +1873,26 @@ class SharedPrefix(unittest.TestCase):
         ids, _, _ = self.svc.prepare(msgs, None, {}, 16, req=req)
         self.assertEqual(self.tok.decode(ids[:req["strata_prefix"]["tokens"]]).split("user\n", 1)[1], "DOC " * 40)
 
+    def test_prefix_rejected_by_template_does_not_refuse_the_full_prompt(self):
+        # The installed Swift template requires a user turn, even when rendering just the cache prefix.
+        with tempfile.TemporaryDirectory() as d:
+            tpl = Path(d) / "chat_template.jinja"
+            tpl.write_text(
+                "{% if not messages | selectattr('role', 'equalto', 'user') | list %}"
+                "{{ raise_exception('No user query found in messages.') }}{% endif %}"
+                "{% for m in messages %}{{ m.role }}: {{ m.content }}\n{% endfor %}",
+                encoding="utf-8",
+            )
+            svc = Service(MockEngine(self.tok, "ok", max_context=CTX), self.tok, ChatTemplate(tpl))
+            expected = svc.prepare(self.MSGS, None, {}, 16)
+            for spec in ({"messages": 1}, {"message": 0, "chars": 4}):
+                with self.subTest(spec=spec):
+                    req = {"strata_prefix": spec}
+                    self.assertEqual(svc.prepare(self.MSGS, None, {}, 16, req=req), expected)
+                    self.assertEqual(req["strata_prefix"], {})
+            with self.assertRaisesRegex(ValueError, "No user query found"):
+                svc.prepare(self.MSGS[:1], None, {}, 16)
+
     def test_without_the_field_nothing_changes(self):
         req = {"temperature": 0}
         ids, _, _ = self.svc.prepare(self.MSGS, None, {}, 16, req=req)
