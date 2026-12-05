@@ -1,8 +1,8 @@
 import { OFFLINE_MESSAGE, looksOffline, plainUpdateError } from './update-messages.mjs';
 
 /** Read-only release checks. Installing/rolling back needs a managed installer. */
-const RELEASES = 'https://api.github.com/repos/Niko1221/Strata/releases?per_page=30';
-const RELEASE_PREFIX = 'https://github.com/Niko1221/Strata/releases/';
+const RELEASES = 'https://api.github.com/repos/Held0fTheWelt/Strata/releases?per_page=30';
+const RELEASE_PREFIX = 'https://github.com/Held0fTheWelt/Strata/releases/';
 
 function versionParts(value) {
   const match = /^v?(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?$/.exec(value ?? '');
@@ -84,10 +84,12 @@ export async function checkComponentUpdates({ control, appUpdater = null, appVer
   let appCheckFailed = null;   // the shell's own (Tauri) check threw: before this, the Settings check hid it and showed only Control's text
   let appCannot = null;   // browser mode: the app window's updater is not running, so the app itself cannot be updated from here
   let installPathWarning = null;
+  let unavailableReason = null;
   if (appUpdater) {
     try {
       const verdict = await appUpdater.check();
       appNew = verdict.available ? verdict.version : null;
+      unavailableReason = verdict.unavailableReason ?? null;
       appNotes = verdict.notes ?? appNotes;
       installPathWarning = formatInstallPathWarning(verdict);
     } catch (error) {
@@ -100,6 +102,7 @@ export async function checkComponentUpdates({ control, appUpdater = null, appVer
   const appCheckLine = "Strata couldn't check for a new version of the app itself. Try again later.";
   if (appNew || controlNew) Object.assign(strata, { status: 'available', latestVersion: appNew ?? controlNew, message: `A new version of Strata is available.${appNotes ? ` ${appNotes}` : ''}${appNew && appCannot ? ` ${appCannot}` : ''}${appCheckFailed ? ` ${appCheckLine}` : ''}` });
   else if (appCheckFailed) Object.assign(strata, { status: 'error', message: appCheckLine });
+  else if (unavailableReason) Object.assign(strata, { status: 'unavailable', message: unavailableReason });
   else Object.assign(strata, { status: 'current', message: 'Strata is up to date.' });
   if (appCheckFailed) strata.details = appCheckFailed;
   if (installPathWarning) strata.installPathWarning = installPathWarning;

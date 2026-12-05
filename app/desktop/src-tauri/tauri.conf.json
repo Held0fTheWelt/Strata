@@ -65,9 +65,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI2QjA5OTk5MDU1MjFGNUUKUldSZUgxSUZtWm13dHNGRU40N2xOUjdZZGpvcGl0NTB2WGxnS3VTc2RlakpSbnBxUkxndHNFY0oK",
+      "pubkey": "",
       "endpoints": [
-        "https://github.com/Niko1221/Strata/releases/latest/download/latest.json"
+        "https://github.com/Held0fTheWelt/Strata/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

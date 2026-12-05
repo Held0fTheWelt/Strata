@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const FORK_COMPONENT_NOTE = 'This fork ships Control with the app and leaves the selected engine in place during updates.';
 
 export function bundledPython(dir, platform = process.platform) {
   return platform === 'win32' ? join(dir, 'python', 'python.exe') : join(dir, 'python', 'bin', 'python3');
@@ -57,7 +58,7 @@ function newer(a, b) {
  * in that order. Returns null in a source checkout (the host then keeps its older paths).
  */
 export function findControl({ env = process.env, platform = process.platform, exists = existsSync, hostDir = resolve(HERE, '..'), components = null } = {}) {
-  const updated = updatedControlDirectory({ env, platform, components });
+  const updated = env.STRATA_FORK_DESKTOP === '1' ? null : updatedControlDirectory({ env, platform, components });
   const candidates = [{ dir: env.STRATA_CONTROL_DIR }, { dir: join(hostDir, '..', 'control') }, ...(updated ? [updated] : [])]
     .filter(c => c.dir).map(c => ({ ...c, dir: resolve(c.dir) }));
   let best = null;
@@ -222,6 +223,7 @@ export function endChild(child) {
 /** Operations the app uses. `run` is injectable so the host's tests need no Python; `log` (a line writer) makes every call write its start, its end and how long it took. */
 export function createControl({ control = findControl(), env = process.env, run = null, log = null, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), lockWaitMs = 30_000, lockPollMs = 1_000 } = {}) {
   if (!control) return null;
+  const fork = env.STRATA_FORK_DESKTOP === '1';
   const checksInFlight = new Map();
   let lastCheck = Promise.resolve();
   /* The Control programs this host started and that still run: a quit ends them (killChildren). A download or a pack that a closed app leaves running keeps writing to the disk. */
@@ -287,6 +289,7 @@ export function createControl({ control = findControl(), env = process.env, run 
      * STRATA_NO_ACQUIRE for that one process. Starting, serving, listing and rolling back never do.
      */
     async updateCheck({ feed = env.STRATA_UPDATE_FEED ?? null, appVersion = env.STRATA_APP_VERSION ?? null, wantEngine = false } = {}) {
+      if (fork && !wantEngine) return { ok: true, control: { status: 'current' }, engine: { status: 'skipped', note: FORK_COMPONENT_NOTE } };
       /* One check at a time per question: Control's update lock lets one `update --check` in and refuses the rest ("another update is already running"). Two pages
          (the app window and a browser tab), the first-run card and Settings > About, or a press at the same moment as the first read each started their own
          check, and the one that lost the lock showed "couldn't read its download list" for good (0.2.16 N-A1, about 1 start in 8) or "another update is already
@@ -315,6 +318,10 @@ export function createControl({ control = findControl(), env = process.env, run 
       return attempt;
     },
     async update({ feed = env.STRATA_UPDATE_FEED ?? null, engine = true, control: withControl = true, appVersion = env.STRATA_APP_VERSION ?? null, force = false, stopModel = false, wantEngine = false, onEvent = null, signal = null } = {}) {
+      if (fork && !wantEngine) {
+        if (engine) throw new ControlError(FORK_COMPONENT_NOTE, { code: 'fork_component_updates_pinned' });
+        return { ok: true, results: [] };
+      }
       const args = ['update', '--output', 'jsonl', ...feedArgs(feed), ...(engine ? (wantEngine ? ['--want-engine'] : []) : ['--no-engine']), ...(withControl ? [] : ['--no-control']),
         ...(appVersion ? ['--app-version', appVersion] : []), ...(force ? ['--force'] : []), ...(stopModel ? ['--stop-model'] : [])];
       const result = await callWantingEngine(args, { timeoutMs: 3 * 3600_000, acquire: true, onLine: onEvent ?? (() => {}), signal });

@@ -24,6 +24,8 @@ use tauri_plugin_updater::UpdaterExt;
 
 /// Where an endpoint other than the one in `tauri.conf.json` may come from: a local test feed. Only loopback or https.
 const ENDPOINT_ENV: &str = "STRATA_UPDATE_APP_ENDPOINT";
+const FORK_UPDATE_KEY: Option<&str> = option_env!("STRATA_FORK_UPDATER_PUBLIC_KEY");
+const NO_FORK_UPDATE_KEY: &str = "This build has no fork release signing key. Install a new fork build manually.";
 
 /// Environment variables that point Strata Desktop at a custom profile/storage layout (e.g. a user launcher script).
 const CUSTOM_PROFILE_ENVS: [&str; 6] = [
@@ -236,16 +238,20 @@ fn endpoint_override() -> Option<String> {
 }
 
 fn updater_for(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
-    match endpoint_override() {
-        Some(url) => {
-            let url: tauri::Url = url.parse().map_err(|e| format!("bad update endpoint: {e}"))?;
-            app.updater_builder().endpoints(vec![url]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())
-        }
-        None => app.updater().map_err(|e| e.to_string()),
+    let key = FORK_UPDATE_KEY.filter(|key| !key.trim().is_empty())
+        .ok_or_else(|| NO_FORK_UPDATE_KEY.to_owned())?;
+    let mut builder = app.updater_builder().pubkey(key);
+    if let Some(url) = endpoint_override() {
+        let url: tauri::Url = url.parse().map_err(|e| format!("bad update endpoint: {e}"))?;
+        builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
     }
+    builder.build().map_err(|e| e.to_string())
 }
 
 async fn check(app: &AppHandle) -> Result<serde_json::Value, String> {
+    if FORK_UPDATE_KEY.map_or(true, |key| key.trim().is_empty()) {
+        return Ok(serde_json::json!({"available": false, "current": app.package_info().version.to_string(), "unavailableReason": NO_FORK_UPDATE_KEY}));
+    }
     let updater = updater_for(app)?;
     let mut out = match updater.check().await.map_err(|e| e.to_string())? {
         Some(update) => serde_json::json!({

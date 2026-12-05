@@ -595,6 +595,7 @@ fn host_command(res: &Path, port: u16, shutdown_token: &str) -> Result<Command, 
         // metrics. `STRATA_PACKAGED` makes the host refuse to simulate; `STRATA_REAL_ENGINE` is set
         // for the same reason, so the monitor reports `none` instead of fabricated numbers.
         .env("STRATA_PACKAGED", "1")
+        .env("STRATA_FORK_DESKTOP", "1")
         .env("STRATA_REAL_ENGINE", "1")
         // the host leaves, after stopping what this app started, when this shell is gone (killed, crashed)
         .env("STRATA_EXIT_WITH_PARENT", "1")
@@ -877,6 +878,7 @@ fn run_self_test(report_path: &str) -> i32 {
         .env("STRATA_PORT", port.to_string())
         .env("STRATA_DIST", &dist)
         .env("STRATA_PACKAGED", "1")
+        .env("STRATA_FORK_DESKTOP", "1")
         .env("STRATA_REAL_ENGINE", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

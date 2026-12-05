@@ -10,8 +10,9 @@
 
 ## What is different about this fork
 
-These are the changes we carry on top of Strata 0.2.25. The download badges below point to upstream releases.
+These are the changes we carry on top of Strata 0.2.28. The download badges below point to upstream releases.
 
+- **Use a separate desktop update channel.** The app checks this fork's signed release feed. Until a build has a fork signing public key, install fork builds manually. Desktop updates keep the bundled Control and the selected engine. [Fork update packaging](tools/packaging/UPDATES.md#fork-desktop-updates)
 - **Pause and resume from chat.** Use **Pause for update** in the chat toolbar to save a checkpoint. The toolbar and sidebar show the same pause state after a page reload. Choose **Resume agents** to continue.
 - **Follow a turn as it happens.** Thinking, tool activity and answer text appear in the order they arrive. A quiet turn shows elapsed time, and saved chats can recover from malformed message blocks.
 - **Choose what an agent remembers.** Working memory is opt-in in this fork. Set `STRATA_AGENT_WORKING_MEMORY=1` for a brief from the current session, or `STRATA_AGENT_EXPERIENCE=1` to recall relevant earlier fixes across chats. [Agent settings](docs/AI_REFERENCE.md#agent-working-memory)

@@ -302,3 +302,12 @@ Run it before every release that touches `setup.py`, `strata_control/feed_models
   with the first signed release (0.2.0-beta). Terminals from before that build trust no key and refuse every feed.
 - **Engine-less installers:** an app update once carried an engine. The Windows and Linux installers now drop `engine-bundle`
   (`tauri.update.conf.json`), so one `latest.json` entry per OS serves every card variant.
+
+## Fork desktop updates
+
+The desktop updater reads `Held0fTheWelt/Strata` releases. Build with
+`STRATA_FORK_UPDATER_PUBLIC_KEY` set to the fork's Tauri/minisign public key
+before publishing a signed installer and its `latest.json`. A build without
+that public key offers manual installs. The desktop uses its bundled Control
+and keeps the selected engine when checking or applying an app update.
+Model setup can still obtain a missing compatible engine.
