@@ -132,7 +132,11 @@ class Procs(unittest.TestCase):
         self.assertIn(orphan_pid, found)
         self.assertNotIn(live.pid, found, "this test process started it: a live parent")
         self.assertEqual(procs.orphans_of(str(Path(sys.executable).with_name("not-the-engine"))), [])
-        ended = procs.end_orphans(sys.executable, grace=2)
+        # The interpreter can also be used by unrelated applications. Restrict
+        # the destructive part of this test to the exact child it created.
+        candidates = procs._engine_candidates
+        with mock.patch.object(procs, "_engine_candidates", side_effect=lambda exe: (p for p in candidates(exe) if p.pid == orphan_pid)):
+            ended = procs.end_orphans(sys.executable, grace=2)
         self.assertIn(orphan_pid, [e["pid"] for e in ended])
         self.assertIsNone(live.poll())
         self.assertIsNone(procs.start_token(orphan_pid))
