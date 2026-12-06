@@ -148,6 +148,12 @@ source-checkout option for developers, not a way to start the released app.
 - **VRAM budget:** `hipMemGetInfo` on Windows does not subtract what the desktop and other programs hold. The engine lowers
   the free figure by what Windows' video memory budget for the process withholds (logged once). `STRATA_WDDM_BUDGET=0` turns
   that off.
+- **Experimental GPU cache recovery:** `STRATA_HIP_WDDM_RECOVERY=1` enables a recovery attempt for a single
+  gfx1201 card running the fixed expert cache. After the Windows process counters show a loss of dedicated memory
+  and a rise in shared memory, the engine waits for both the adapter and the process budget to have enough room.
+  At each check it touches the GPU pages in a range of up to 256 MiB, at a request or decode boundary where the cache is available. The driver decides what moves to
+  the card. The log reports whether process memory counters recover, including when a sweep ends without that
+  confirmation. A CPU simulation covers the recovery policy. GPU migration and latency still need measurement.
 - **Pinned expert arena (#3431):** the HIP runtime gives each page-locked range of the arena a second address for the GPU, and
   it takes any pointer of the process inside that range for the arena. Through engine 0.1.54 about one start in ten on an RX
   7900 XTX had the engine thread's stack there (the same symptom was reported on an R9700): every long prompt was then read
