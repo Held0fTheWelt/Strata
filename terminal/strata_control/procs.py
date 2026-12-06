@@ -391,10 +391,17 @@ def _engine_candidates(engine_exe: str):
     base = ntpath.basename(str(engine_exe)).lower()
     short = (_short_name(engine_exe) or "").lower() or None
     for p in psutil.process_iter(["pid", "name"]):
-        name = p.info.get("name")
-        if name and not _name_may_be(name, base, short):
-            continue
         try:
+            # psutil caches Windows process names and Process objects. A PID
+            # reused since the previous scan must be refreshed before the
+            # name filter, otherwise a new engine can be mistaken for the
+            # old process and never inspected. Never act on the old identity.
+            if not p.is_running():
+                p = psutil.Process(p.pid)
+                p.info = p.as_dict(attrs=["pid", "name"])
+            name = p.info.get("name")
+            if name and not _name_may_be(name, base, short):
+                continue
             p.info = p.as_dict(attrs=full)
         except (psutil.Error, OSError):
             continue
