@@ -22,6 +22,7 @@
 #include "strata/platform/io_priority.hpp"
 #include "strata/core/adapt_async_default.hpp"
 #include "strata/core/pcie_recheck.hpp"
+#include "strata/core/pcie_evidence_tuner.hpp"
 #include "strata/core/wddm_recovery.hpp"
 #include "strata/core/arch_defaults.hpp"
 #include "strata/core/prompt_checkpoint_grid.hpp"
@@ -15536,6 +15537,21 @@ int main(int argc, char** argv) {
             pcie_auto.link_gbps = o.pcie_probe_gbps;
             pcie_auto.blob_bytes = g.n_layers > 0 ? sum / (double) g.n_layers : 0.0;
         }
+        // Opt-in evidence-based trials only on the single-GPU Windows HIP path.
+        // Preserve the initial estimator and periodic recheck, but do not let
+        // the recheck change the setting underneath an active experiment.
+#if defined(_WIN32) && defined(STRATA_USE_HIP)
+        const char* evidence_env = std::getenv("STRATA_PCIE_EVIDENCE_TUNER");
+        const bool evidence_tuning = evidence_env && std::strcmp(evidence_env, "1") == 0 && pcie_auto.on &&
+                                     n_stages == 1 && !multi_gpu && !peer.valid() && drive.d.remote_count == 0 &&
+                                     !ver.pcie_balance_on() && !ver.device_hits_active() && o.draft_costs.empty() &&
+                                     !o.adapt_async && o.pipeline_windows == 0 && !o.spec_split;
+#else
+        const bool evidence_tuning = false;
+#endif
+        strata::core::PcieEvidenceTuner pcie_evidence;
+        if (evidence_tuning)
+            std::fprintf(stderr, "strata serve: PCIe evidence tuner: enabled; trials require comparable requests and preserve the baseline otherwise\n");
         // Experimental recovery: re-check a settled share while work continues. Off unless explicitly requested;
         // a fixed --draft-costs table or explicit request share never opts into retuning.
         const bool pcie_recheck_enabled = pcie_auto.on && std::getenv("STRATA_PCIE_RECHECK") &&
@@ -15545,7 +15561,7 @@ int main(int argc, char** argv) {
         // the CPU pool's speed.  A layer split: every later stage takes the share its own probed link gives against the same pool
         // rate, on both parities' routing (the pipelined loop's second verifier).
         auto pcie_auto_step = [&](double& req_pcie_frac) {
-            if (pcie_recheck.tick(pcie_recheck_enabled, pcie_auto.on, req_pcie_frac == o.pcie_frac)) {
+            if (pcie_recheck.tick(pcie_recheck_enabled && !pcie_evidence.active(), pcie_auto.on, req_pcie_frac == o.pcie_frac)) {
                 pcie_auto.rearm(drive.d.ms_run, drive.d.multi_misses);
             }
             if (!pcie_auto.on) return;
@@ -24331,6 +24347,23 @@ int main(int argc, char** argv) {
             // cancel stopped it part-way (a cancelled request used to be logged and counted as having read them all)
             const int64_t fresh = n - resume;
             const int64_t read_n = cancelled ? std::clamp<int64_t>(pp_reached - resume, 0, fresh) : fresh;
+            if (evidence_tuning && !pcie_auto.on) {
+                using Tuner = strata::core::PcieEvidenceTuner;
+                const Tuner::Sample sample{n, read_n, produced_n, draft_accepted, draft_offered,
+                                           req_hits, req_look, req_offload, prompt_ms, decode_ms};
+                const auto decision = pcie_evidence.observe(sample, o.pcie_frac, pcie_share_max(),
+                                                            !cancelled && !nf_hit && !req_pcie_set);
+                if (decision.event != Tuner::Event::None) {
+                    const double before = o.pcie_frac;
+                    o.pcie_frac = decision.share;
+                    const char* state = decision.event == Tuner::Event::Trial ? "temporary candidate" :
+                                        decision.event == Tuner::Event::Baseline ? "baseline comparison" :
+                                        decision.event == Tuner::Event::Accepted ? "accepted after three matched pairs" :
+                                        decision.event == Tuner::Event::Rejected ? "rejected; baseline restored" :
+                                        "inconclusive; baseline restored";
+                    std::fprintf(stderr, "strata serve: PCIe evidence tuner: %s (%.2f -> %.2f)\n", state, before, o.pcie_frac);
+                }
+            }
             if (!cancelled) {   // (the SSD tier's cost rule learns this engine's prompt speed)
                 std::lock_guard<std::mutex> lk(spill_cost_mu);
                 spill_cost.saw_prompt(read_n, read_pass_ms);

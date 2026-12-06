@@ -46603,6 +46603,36 @@
    "retired_in": ""
   },
   {
+   "name": "STRATA_PCIE_EVIDENCE_TUNER",
+   "backends": [
+    "hip"
+   ],
+   "reads": [
+    {
+     "file": "engine/src/program/generate.cpp",
+     "line": 15544,
+     "backend": "hip",
+     "fn": "getenv"
+    }
+   ],
+   "parse": "flag",
+   "default_state": null,
+   "code_default": null,
+   "engine_sets": [],
+   "engine_defaults": [],
+   "launch_files": [],
+   "launch_sets": [],
+   "launch_reads": [],
+   "doc_mentions": [
+    "docs/AMD_HIP.md:851"
+   ],
+   "status": "opt-in",
+   "owner": "core",
+   "note": "Experimental request-paired PCIe share trials.",
+   "retire_after": "",
+   "retired_in": ""
+  },
+  {
    "name": "STRATA_PCIE_FRAC_DEFAULT",
    "backends": [
     "cuda-hip",

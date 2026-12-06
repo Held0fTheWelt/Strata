@@ -745,6 +745,10 @@ if(STRATA_BUILD_TESTS)
   target_include_directories(wddm_recovery_test PRIVATE include)
   add_test(NAME wddm_recovery_test COMMAND wddm_recovery_test)
   # Optional PCIe re-check scheduling under simulated pressure (no GPU).
+  add_executable(pcie_evidence_tuner_test tests/core/pcie_evidence_tuner_test.cpp)
+  target_include_directories(pcie_evidence_tuner_test PRIVATE include)
+  add_test(NAME pcie_evidence_tuner_test COMMAND pcie_evidence_tuner_test)
+
   add_executable(pcie_recheck_test tests/core/pcie_recheck_test.cpp)
   target_include_directories(pcie_recheck_test PRIVATE include)
   add_test(NAME pcie_recheck_test COMMAND pcie_recheck_test)
