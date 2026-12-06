@@ -9,6 +9,7 @@ import { Btn, ErrorNotice, Icon, Select } from './ui';
 import { draftingChoices } from '../lib/drafting';
 import { NativeMcpEditor } from './NativeMcpEditor';
 import { choiceOptions, choiceValue, isNumberChoice, withChoice } from '../lib/speed-choice';
+import { switchIsOn, withSwitch } from '../lib/speed-switch';
 import { HY4_FAMILY, INKLING_FAMILY, LING_FAMILY } from '../lib/native-catalog';
 import { QWEN4_FAMILY, QWEN4_EFFORT_CHOICES, QWEN4_PARALLEL_CHOICES, qwen4LoopReady, qwen4MtpReady, qwen4ParallelOffered, nativeFieldShown } from '../lib/qwen4';
 /** Native engine fields that apply only to the Qwen Flash-Next engine (strata-hy4 ignores them). */
@@ -24,6 +25,8 @@ interface SpeedSwitch {
     hint: string;
     default: 'on' | 'off';
     env: Record<string, string>;
+    /** Explicit entries for the default state, when an absent variable is not enough. */
+    onEnv?: Record<string, string>;
     /** What an earlier test build wrote for the same state: it reads as set, and goes with it. */
     legacy?: Record<string, string>;
     /** The Expert settings group the row is in (Speed when not given). */
@@ -36,9 +39,6 @@ interface SpeedSwitch {
     choiceNote?: string;
 }
 const switchGroup = (sw: SpeedSwitch) => sw.group ?? 'Speed';
-const switchHas = (entries: Record<string, string> | undefined, env: Record<string, string> | undefined) => !!entries && Object.keys(entries).length > 0 && Object.entries(entries).every(([name, value]) => env?.[name] === value);
-const switchIsSet = (sw: SpeedSwitch, env: Record<string, string> | undefined) => switchHas(sw.env, env) || switchHas(sw.legacy, env);
-const switchIsOn = (sw: SpeedSwitch, env: Record<string, string> | undefined) => switchIsSet(sw, env) !== (sw.default === 'on');
 export function NativeSettings({ model }: {
     model: string;
 }) {
@@ -81,7 +81,7 @@ export function NativeSettings({ model }: {
     }, [model,revision]);
     const change = (id: string, value: any) => { const next = { ...values, [id]: value }; setValues(next); setText(JSON.stringify(next, null, 2)); setNotice(''); };
     /** The default removes the switch's environment entries, the other state writes them: the model's file then carries nothing for a default launch. */
-    const changeSwitch = (sw: SpeedSwitch, on: boolean) => { const env = { ...(values.env ?? {}) }; const write = on !== (sw.default === 'on'); for (const [name, value] of Object.entries(sw.env)) { if (write) env[name] = value; else delete env[name]; } if (!write) for (const name of Object.keys(sw.legacy ?? {})) delete env[name]; change('env', env); };
+    const changeSwitch = (sw: SpeedSwitch, on: boolean) => change('env', withSwitch(sw, values.env, on));
     async function save() {
         setPending(true);
         setError('');

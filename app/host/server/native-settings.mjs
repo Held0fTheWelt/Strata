@@ -83,6 +83,21 @@ export function setSpeedSwitch(env,id,on){
 }
 /** What the settings answer carries: each switch that applies, with its words, its default, the entries it writes outside the default, and whether the feature is on. */
 export function speedSwitchRows(env,context){return SPEED_SWITCHES.filter(s=>speedSwitchApplies(s.id,context)).map(s=>({...s,on:speedSwitchIsOn(env,s.id)}));}
+/** Fork: the R9700 Flash-Next evidence tuner writes both states explicitly. */
+export function adaptivePcieRows(config, {platform=process.platform, backend=null, gpus=[]}={}) {
+ const name=String(config?.model_name??'').toLowerCase(),arch=String(config?.arch??'').toLowerCase();
+ const excluded=/^(qwen3\.6|qwen4|ornith|inkling|hy4|ling)/.test(name);
+ const flash=!excluded&&(name.startsWith('qwen3.8-flash-next')||name.startsWith('swift-1.5')||name.startsWith('swift-qwen3.8-flash-next')||arch==='qwen4exp');
+ const cards=(gpus??[]).filter(g=>g.usable!==false&&!g.uma&&!g.integrated&&
+   (String(g.vendor??'').toLowerCase()==='amd'||(!g.vendor&&/amd|radeon|r97\d{2}/i.test(String(g.name??'')))));
+ const card=cards[0];
+ const supported=card&&(String(card.arch??'').toLowerCase().split(':')[0]==='gfx1201'||(!card.arch&&/\bR97\d{2}\b/i.test(String(card.name??''))));
+ if(platform!=='win32'||backend!=='hip'||!flash||cards.length!==1||!supported)return [];
+ const flag='STRATA_PCIE_EVIDENCE_TUNER',value=config?.env?.[flag];
+ return [{id:'adaptive_pcie_evidence',label:'Adaptive PCIe optimization',group:'Speed',default:'on',
+   hint:'Experimental: tries small changes and keeps them only when comparable measurements improve. A trial can be slower. Needs a compatible fork engine and applies the next time the model loads.',
+   env:{[flag]:'0'},onEnv:{[flag]:'1'},on:value===undefined||value==='1'}];
+}
 /** Settings the app itself applies when it starts a model (they are not read from the engine's source, so the engine's text never says it supports them). */
 export const APP_OWNED_FIELDS=['mtp','batchMtp','drafting','ling_mtp','ling_skip','q4_mtp','q4_loop'];
 /** The families that have a Drafting choice and the model names the DFlash2 drafter was made for (strata_control/drafting.py SUPPORTED_FAMILIES, _SUPPORTED_NAME): Qwen3.8-Flash-Next, Gyro and Unsloth's quantizations of the same weights; not Swift, Coder or NVFP4. */

@@ -72,5 +72,7 @@
  "fx85": "Open Details to see why.",
  "fxec1": "A newer engine is available for this computer. Your models and settings stay as they are.",
  "fxec2": "Unload your running models first.",
-  "fx86": "Summarize the older messages so the chat is faster and has room again"
+ "fx86": "Summarize the older messages so the chat is faster and has room again",
+ "fxadaptive1": "Adaptive PCIe optimization",
+ "fxadaptive2": "Experimental: tries small changes and keeps them only when comparable measurements improve. A trial can be slower. Needs a compatible fork engine and applies the next time the model loads."
 }

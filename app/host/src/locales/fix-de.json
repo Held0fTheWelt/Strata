@@ -72,5 +72,7 @@
  "fx85": "Unter „Details“ steht der Grund.",
  "fxec1": "Für diesen Computer gibt es eine neuere Engine. Ihre Modelle und Einstellungen bleiben unverändert.",
  "fxec2": "Beenden Sie zuerst Ihre laufenden Modelle.",
-  "fx86": "Ältere Nachrichten zusammenfassen, damit die Unterhaltung wieder schneller ist und Platz hat"
+ "fx86": "Ältere Nachrichten zusammenfassen, damit die Unterhaltung wieder schneller ist und Platz hat",
+ "fxadaptive1": "Adaptive PCIe-Optimierung",
+ "fxadaptive2": "Experimentell: Probiert kleine Änderungen und übernimmt sie nur bei besseren vergleichbaren Messwerten. Ein Versuch kann langsamer sein. Benötigt eine passende Fork-Engine und gilt beim nächsten Laden des Modells."
 }
