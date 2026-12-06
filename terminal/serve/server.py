@@ -349,7 +349,7 @@ from strata_control import reader_room  # noqa: E402
 
 tls.install()       # #3722: image URLs and tool servers over HTTPS are checked against the operating system's certificates
 from strata_control import hipblaslt_tuning  # noqa: E402
-from strata_control import speed_switches  # noqa: E402
+from strata_control import speed_switches, flash_next_policy  # noqa: E402
 from strata_control import vision_reader  # noqa: E402
 from strata_control import draft_layer  # noqa: E402
 from strata_control import drafting  # noqa: E402
@@ -4118,7 +4118,11 @@ def engine_args(cfg: dict, exe: str | None = None, *, announce: bool = True) -> 
             print("[strata] This engine does not support spreading prompt cache checkpoints, so it uses its usual checkpoint policy.", flush=True)
     args = conversation_cache_min_tokens_args(args, exe or cfg.get("exe"))
     args = conversation_cache_budget_args(args, exe or cfg.get("exe"), announce)
-    return draft_costs_args(cfg, learned_profile_args(cfg, args), exe or cfg.get("exe"))
+    args = draft_costs_args(cfg, learned_profile_args(cfg, args), exe or cfg.get("exe"))
+    spill_exe = exe or cfg.get("exe")
+    return flash_next_policy.persistent_cache_args(cfg, args,
+        supported=bool(flash_next_policy.is_flash_next(cfg) and spill_exe and
+                       engine_has_text(spill_exe, b"--conversation-spill-persist") is True))
 
 
 CONVERSATION_CACHE_MIN_TOKENS_DEFAULT = 1024
@@ -4419,6 +4423,9 @@ def child_env(cfg: dict, *, offline: bool = False) -> dict:
     # 0.2.17 (owner 11-19): the route tail skip is Off unless the person turned it on (STRATA_ROUTE_TAIL_SKIP=7 in the config or in their own environment).
     # The engine's own rule for an unset value is rank 7, so an unset one is set to 0 here, for a config made before 0.2.17 too.
     speed_switches.engine_env_defaults(env)
+    if os.name == "nt" and cfg.get("backend") == "hip" and flash_next_policy.is_flash_next(cfg):
+        from strata_control.engine_component import windows_amd_cards
+        flash_next_policy.apply_env(cfg, env, windows=True, cards=windows_amd_cards())
     pre26_metal_defaults(env, cfg)
     # Strict offline reaches children through the environment, because a tool subprocess or a model
     # loader is code this server does not own. Applied last so a profile's own `env` cannot remove
