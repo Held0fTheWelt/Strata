@@ -10,6 +10,12 @@ static T::Sample sample(double decode=1000, double prompt=1000) {
 static bool eq(double a,double b) { return std::fabs(a-b)<0.001; }
 int main() {
     T t; double share=.40; T::Decision d{};
+    { T offered; offered.offer(.20); double v=.40; T::Decision x{};
+      for(int i=0;i<8;++i) { x=offered.observe(sample(),v,.95,true); v=x.share; }
+      CHECK(x.event==T::Event::Trial && eq(v,.35));
+      offered.offer(.90); // a live trial must not be changed underneath its measurements
+      x=offered.observe(sample(1100),v,.95,true); CHECK(x.event==T::Event::Rejected && eq(x.share,.40)); }
+
     for (int i=0;i<7;++i) { d=t.observe(sample(),share,.95,true); CHECK(d.event==T::Event::None); }
     d=t.observe(sample(),share,.95,true); CHECK(d.event==T::Event::Trial && eq(d.share,.45)); share=d.share;
     // Candidate looks faster, but one request alone is never accepted.

@@ -15557,6 +15557,7 @@ int main(int argc, char** argv) {
         const bool pcie_recheck_enabled = pcie_auto.on && std::getenv("STRATA_PCIE_RECHECK") &&
                                           std::atoi(std::getenv("STRATA_PCIE_RECHECK")) != 0 && o.draft_costs.empty();
         strata::core::PcieRecheck pcie_recheck;
+        bool evidence_initial_settled = false;
         // PcieAuto after a decode window (the serial loop, and 0.1.44 the pipelined one at every verdict): the share, refined from
         // the CPU pool's speed.  A layer split: every later stage takes the share its own probed link gives against the same pool
         // rate, on both parities' routing (the pipelined loop's second verifier).
@@ -15564,13 +15565,21 @@ int main(int argc, char** argv) {
             if (pcie_recheck.tick(pcie_recheck_enabled && !pcie_evidence.active(), pcie_auto.on, req_pcie_frac == o.pcie_frac)) {
                 pcie_auto.rearm(drive.d.ms_run, drive.d.multi_misses);
             }
-            if (!pcie_auto.on) return;
+            if (!pcie_auto.on) {
+                if (evidence_tuning) evidence_initial_settled = true;
+                return;
+            }
             double tc_us = 0.0, rate = 0.0;
             const double nf = req_pcie_frac == o.pcie_frac
                                   ? pcie_auto.window(drive.d.ms_run, drive.d.multi_misses, o.pcie_frac, &tc_us, &rate,
                                       [&](double r) { return std::min(pcie_share_max(), std::max(0.10, std::round(o.pcie_probe_gbps / (o.pcie_probe_gbps + pcie_pool_k(r) * r) * 20.0) / 20.0)); })
                                   : (pcie_auto.mark(drive.d.ms_run, drive.d.multi_misses), -1.0);
             if (nf < 0.0) return;
+            if (evidence_tuning && evidence_initial_settled) {
+                pcie_evidence.offer(nf);
+                std::fprintf(stderr, "strata serve: PCIe evidence tuner: recheck suggests %.2f; current %.2f stays until a comparison succeeds\n", nf, o.pcie_frac);
+                return;
+            }
             std::fprintf(stderr, "strata serve: PCIe share: the CPU pool takes %.0f us per missed expert (%.1f GB/s of expert bytes), "
                                  "the link %.1f GB/s -> pcie_frac %.2f (was %.2f; --pcie-frac N fixes it, "
                                  "STRATA_PCIE_FRAC_DEFAULT=old keeps the start-up rule)\n",
@@ -24347,7 +24356,7 @@ int main(int argc, char** argv) {
             // cancel stopped it part-way (a cancelled request used to be logged and counted as having read them all)
             const int64_t fresh = n - resume;
             const int64_t read_n = cancelled ? std::clamp<int64_t>(pp_reached - resume, 0, fresh) : fresh;
-            if (evidence_tuning && !pcie_auto.on) {
+            if (evidence_tuning && evidence_initial_settled && !pcie_auto.on) {
                 using Tuner = strata::core::PcieEvidenceTuner;
                 const Tuner::Sample sample{n, read_n, produced_n, draft_accepted, draft_offered,
                                            req_hits, req_look, req_offload, prompt_ms, decode_ms};

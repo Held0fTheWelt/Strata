@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace strata::core {
 // An opt-in, request-bound A/B experiment. A candidate is temporary until
@@ -16,6 +17,8 @@ public:
     enum class Event { None, Trial, Baseline, Accepted, Rejected, Aborted };
     struct Decision { Event event; double share; };
     bool active() const { return trial_; }
+    // A recheck supplies a direction; it never changes the active share itself.
+    void offer(double proposed) { if (!trial_ && std::isfinite(proposed)) proposed_ = proposed; }
     Decision observe(const Sample& s, double current, double limit, bool eligible) {
         if (!eligible || !valid(s)) {
             if (trial_) return reset(Event::Aborted);
@@ -25,6 +28,9 @@ public:
             if (++cooldown_ < 8) return {Event::None, current};
             cooldown_ = 0;
             baseline_ = current;
+            if (std::isfinite(proposed_) && std::fabs(proposed_ - current) >= 0.025)
+                direction_ = proposed_ > current ? 1 : -1;
+            proposed_ = std::numeric_limits<double>::quiet_NaN();
             candidate_ = std::clamp(current + direction_ * 0.05, 0.10, limit);
             if (std::fabs(candidate_ - current) < 0.025) {
                 direction_ = -direction_;
@@ -79,5 +85,6 @@ private:
     Sample a_{}; bool trial_ = false, candidate_phase_ = false;
     int pairs_ = 0, cooldown_ = 0, direction_ = 1;
     double baseline_ = 0, candidate_ = 0;
+    double proposed_ = std::numeric_limits<double>::quiet_NaN();
 };
 }
