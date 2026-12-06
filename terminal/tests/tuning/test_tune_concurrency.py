@@ -64,7 +64,13 @@ class LoadedPhase(unittest.TestCase):
     def test_the_requests_run_together_and_all_their_tokens_count(self):
         rate = self.engine().load_once(3, 200)
         self.assertGreater(rate, 1800, "3 x 200 tokens in about 0.2 s, not one after the other (that would be about 1000 per second)")
-        self.assertLess(rate, 3100)
+
+    def test_all_client_tokens_contribute_to_the_rate(self):
+        eng = WorkerEngine.__new__(WorkerEngine)
+        eng.chat = mock.Mock(return_value={"timings": {"predicted_n": 200}})
+        with mock.patch("strata_control.tune_session.time.monotonic", side_effect=[0.0, 1.0]):
+            self.assertEqual(eng.load_once(3, 200), 600.0)
+        self.assertEqual(eng.chat.call_count, 3)
 
     def test_a_request_that_gave_too_little_makes_the_run_unmeasurable(self):
         eng = self.engine()

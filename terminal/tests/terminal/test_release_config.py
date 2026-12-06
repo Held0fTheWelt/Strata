@@ -39,8 +39,8 @@ class ReleaseConfig(unittest.TestCase):
 
     def test_the_updater_points_at_github_releases(self):
         up = load("tauri.conf.json")["plugins"]["updater"]
-        self.assertEqual(up["endpoints"], ["https://github.com/Niko1221/Strata/releases/latest/download/latest.json"])
-        self.assertNotIn("REPLACE", up["pubkey"])
+        self.assertEqual(up["endpoints"], ["https://github.com/Held0fTheWelt/Strata/releases/latest/download/latest.json"])
+        self.assertEqual(up["pubkey"], "")  # The fork updater requires its own build-time key.
 
     def test_the_update_overlay_drops_only_the_engine(self):
         """The app update (latest.json) is built with tauri.update.conf.json: the same app without engine-bundle, so one update

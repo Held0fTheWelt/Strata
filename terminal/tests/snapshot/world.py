@@ -246,9 +246,12 @@ class World:
                 st.enter_context(mock.patch.object(sys, "platform", "darwin"))
             # Two rules read the system they run on and are the simulated machine's, not the test host's: childenv's glibc arena cap (P11, Linux only) and the launch
             # catalog's "no pictures on an Intel Arc on Linux" (T14). Their `sys` answers the machine's platform; everything else is the real sys.
-            from strata_control import childenv
+            from strata_control import childenv, flash_next_policy, intel_app
             from strata_cli.launch import catalog as launch_catalog
             as_machine = _SysAs({"windows": "win32", "linux": "linux", "macos": "darwin"}[m.os])
+            st.enter_context(mock.patch.object(flash_next_policy, "sys", as_machine))
+            st.enter_context(mock.patch.object(intel_app, "sys", as_machine))
+            st.enter_context(mock.patch.object(engine_component, "windows_amd_cards", lambda: [{"arch": a} for a in archs] if m.os == "windows" and m.backend == "hip" else []))
             st.enter_context(mock.patch.object(childenv, "sys", as_machine))
             st.enter_context(mock.patch.object(launch_catalog, "sys", as_machine))
             yield self

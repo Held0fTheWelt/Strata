@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -39,23 +41,24 @@ class TierParts(unittest.TestCase):
             folder.mkdir()
             files = M.expected_files(setup, FAMILY, "Compact", Path(d), True, names=names)
             job = {"files": files, "total_gb": sum(F.size_of(n) for n in names) / 1e9, "folder": str(folder)}
-            prog = M.files_progress({"download": {"file": names[1], "done_gb": 1.0, "total_gb": 21.8}}, dict(job), files)
-            self.assertGreater(prog["download"]["total_gb"], 30)
-            self.assertEqual(prog["download"]["done_gb"], 0.0)
-            # a whole first file, the rest waiting: the figure is the share of the TOTAL and never 100
-            first = files[0]
-            with open(first["path"], "wb") as fh:
-                fh.truncate(first["bytes"])
-            prog = M.files_progress({}, dict(job), files)
-            self.assertLess(prog["download"]["percent"], 100)
-            self.assertLessEqual(prog["download"]["done_gb"], prog["download"]["total_gb"])
-            self.assertGreater(prog["download"]["total_gb"] - prog["download"]["done_gb"], 20)        # the PLE table (21.8 GB) is still to come
-            for f in files:                                                                  # every file whole
-                with open(f["path"], "wb") as fh:
-                    fh.truncate(f["bytes"])
-            prog = M.files_progress({}, dict(job), files)
-            self.assertEqual(prog["download"]["percent"], 100)
-            self.assertTrue(all(p["state"] == "done" for p in prog["parts"]))
+            have = {}
+            with mock.patch.object(Path, "is_file", autospec=True, side_effect=lambda p: str(p) in have), \
+                 mock.patch.object(Path, "stat", autospec=True, side_effect=lambda p: SimpleNamespace(st_size=have[str(p)])):
+                prog = M.files_progress({"download": {"file": names[1], "done_gb": 1.0, "total_gb": 21.8}}, dict(job), files)
+                self.assertGreater(prog["download"]["total_gb"], 30)
+                self.assertEqual(prog["download"]["done_gb"], 0.0)
+                # a whole first file, the rest waiting: the figure is the share of the TOTAL and never 100
+                first = files[0]
+                have[str(first["path"])] = first["bytes"]
+                prog = M.files_progress({}, dict(job), files)
+                self.assertLess(prog["download"]["percent"], 100)
+                self.assertLessEqual(prog["download"]["done_gb"], prog["download"]["total_gb"])
+                self.assertGreater(prog["download"]["total_gb"] - prog["download"]["done_gb"], 20)        # the PLE table (21.8 GB) is still to come
+                for f in files:                                                                  # every file whole
+                    have[str(f["path"])] = f["bytes"]
+                prog = M.files_progress({}, dict(job), files)
+                self.assertEqual(prog["download"]["percent"], 100)
+                self.assertTrue(all(p["state"] == "done" for p in prog["parts"]))
 
     def test_a_small_ram_pc_gets_the_small_table_in_the_list(self):
         names = tier_names(ram=24.0, vram=12.0)

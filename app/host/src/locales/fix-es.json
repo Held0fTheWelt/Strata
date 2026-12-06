@@ -72,5 +72,7 @@
  "fx85": "Abre «Detalles» para ver el motivo.",
  "fxec1": "Hay un motor más nuevo para este ordenador. Sus modelos y ajustes se conservan.",
  "fxec2": "Descargue primero los modelos en ejecución.",
-  "fx86": "Resume los mensajes anteriores para que la conversación vaya más rápido y vuelva a tener espacio"
+  "fx86": "Resume los mensajes anteriores para que la conversación vaya más rápido y vuelva a tener espacio",
+ "fxadaptive1": "Optimización PCIe adaptativa",
+ "fxadaptive2": "Experimental: prueba pequeños cambios y solo los conserva si mejoran las mediciones comparables. Una prueba puede ser más lenta. Requiere un motor compatible del fork y se aplica al volver a cargar el modelo."
 }

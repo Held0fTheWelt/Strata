@@ -9,6 +9,14 @@ from __future__ import annotations
 from pathlib import Path
 import os
 import re
+import sys
+
+
+def windows_cards():
+    if sys.platform != "win32":
+        return []
+    from strata_control.engine_component import windows_amd_cards
+    return windows_amd_cards()
 
 ENV_DEFAULTS = ("STRATA_HIP_WDDM_RECOVERY", "STRATA_PCIE_RECHECK", "STRATA_PCIE_EVIDENCE_TUNER")
 

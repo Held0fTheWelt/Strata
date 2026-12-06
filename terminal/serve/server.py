@@ -4423,9 +4423,9 @@ def child_env(cfg: dict, *, offline: bool = False) -> dict:
     # 0.2.17 (owner 11-19): the route tail skip is Off unless the person turned it on (STRATA_ROUTE_TAIL_SKIP=7 in the config or in their own environment).
     # The engine's own rule for an unset value is rank 7, so an unset one is set to 0 here, for a config made before 0.2.17 too.
     speed_switches.engine_env_defaults(env)
-    if os.name == "nt" and cfg.get("backend") == "hip" and flash_next_policy.is_flash_next(cfg):
-        from strata_control.engine_component import windows_amd_cards
-        flash_next_policy.apply_env(cfg, env, windows=True, cards=windows_amd_cards())
+    if cfg.get("backend") == "hip" and flash_next_policy.is_flash_next(cfg):
+        cards = flash_next_policy.windows_cards()
+        flash_next_policy.apply_env(cfg, env, windows=bool(cards), cards=cards)
     pre26_metal_defaults(env, cfg)
     # Strict offline reaches children through the environment, because a tool subprocess or a model
     # loader is code this server does not own. Applied last so a profile's own `env` cannot remove

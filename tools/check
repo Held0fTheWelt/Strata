@@ -321,7 +321,15 @@ def step_pytest(name, targets, extra=(), need_node=False, cwd=None):
         log = ctx.scratch.path(name + ".log")
         cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
                "--junitxml=" + junit, "--maxfail=1000000", "--durations=25", "--durations-min=2", *extra, *paths]
-        rc, secs = run_cmd(cmd, cwd or ROOT, ctx.scratch.env(), ctx.timeout(name), log)
+        test_env = ctx.scratch.env()
+        test_env["TERM"] = "xterm-256color"
+        test_env.pop("NO_COLOR", None)
+        if WIN:
+            git = shutil.which("git", path=test_env.get("PATH"))
+            git_bin = os.path.join(os.path.dirname(os.path.dirname(git)), "bin") if git else ""
+            if os.path.isfile(os.path.join(git_bin, "sh.exe")):
+                test_env["PATH"] = git_bin + os.pathsep + test_env.get("PATH", "")
+        rc, secs = run_cmd(cmd, cwd or ROOT, test_env, ctx.timeout(name), log)
         r.seconds = secs
         ok = parse_junit(junit, r)
         if rc is None and not ok:

@@ -64,6 +64,19 @@ Expert make_expert(SkCode gu, SkCode dn, std::mt19937& rng) {
     e.body.assign(g + d + 64, 0);
     e.dn_offset = static_cast<uint32_t>(g);
     fill_random(e.body, 0, g + d, rng);
+    // MX8 stores E4M3 weights followed by UE8M0 scales. Arbitrary bytes
+    // include NaNs and extreme exponents; use varied finite signed values so
+    // the bitwise split test actually compares meaningful outputs.
+    if (gu == SkCode::MX8 && dn == SkCode::MX8) {
+        auto finite_mx8 = [&](size_t off, size_t weights, size_t scales) {
+            for (size_t i = 0; i < weights; ++i)
+                e.body[off + i] = static_cast<uint8_t>((rng() & 0x80) | (rng() & 0x3f));
+            for (size_t i = 0; i < scales; ++i)
+                e.body[off + weights + i] = static_cast<uint8_t>(123 + rng() % 5);
+        };
+        finite_mx8(0, (2 * kInter) * kHidden, (2 * kInter) * (kHidden / 32));
+        finite_mx8(g, kHidden * kInter, kHidden * (kInter / 32));
+    }
     if (gu == SkCode::SF4 || dn == SkCode::SF4) {   // header floats {w13 amax, w13 denom, w2 amax, w2 denom}
         const float h[4] = {1.5f, 2.0f, 1.25f, 2.5f};
         std::memcpy(e.body.data(), h, 16);
@@ -130,6 +143,11 @@ void check(const Expert& e, const std::vector<float>& x) {
     eval_inkling2_expert(e.body.data(), e.gu, e.dn, e.dn_offset, x.data(), kHidden, kInter, ref.data());
     size_t nonfinite = 0;
     for (float v : ref) nonfinite += !(v == v) || v > 3e38f || v < -3e38f;
+    if (e.gu == SkCode::MX8 && nonfinite != 0) {
+        std::printf("FAIL %s: %zu non-finite outputs in the finite MX8 fixture\n", e.label.c_str(), nonfinite);
+        ++g_fails;
+        return;
+    }
     const size_t slices[] = {1, 2, 3, 5, 8, 16};
     for (size_t S : slices) {
         std::vector<float> g(2 * kInter, -7.0f), act(kInter, -7.0f), y(kHidden, -7.0f);
