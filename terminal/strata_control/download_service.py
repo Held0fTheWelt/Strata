@@ -60,6 +60,12 @@ def _locked(timeout: float = 15.0):
         try:
             lock.mkdir()
             break
+        except PermissionError as exc:
+            # Windows can briefly deny mkdir while a removed lock directory is
+            # still being released. A real, persistent denial is re-raised.
+            if not WIN or getattr(exc, "winerror", None) != 5 or time.monotonic() > end:
+                raise
+            time.sleep(0.02)
         except FileExistsError:
             try:
                 if time.time() - lock.stat().st_mtime > 30:
