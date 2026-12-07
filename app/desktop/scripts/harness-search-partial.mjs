@@ -1,10 +1,10 @@
 /**
- * Strata's correction for the staged Harness search tools (#5964): one unreadable folder no longer blanks a whole glob / grep.
+ * Strata's correction for the staged Harness search tools (#5964): unavailable paths no longer blank a whole glob / grep.
  *
  * @deepseek-ai/dsh-tool-fs-search 0.2.1-alpha.3 treats every ripgrep exit code other than 0 and 1 as a failure. ripgrep exits 2 when it
  * walked past a folder it may not read (on Windows an ordinary case: "rg: C:\...\locked: IO error for operation on ...: Access is denied.
  * (os error 5)") and still prints everything it found, so the tool threw the found paths and matches away. After this patch an exit 2
- * whose stderr lines are ALL such access errors returns what was found, and the result says that it is partial and which folders were
+ * whose stderr lines are ALL such access or missing-path errors returns what was found, and the result says that it is partial and which folders were
  * skipped. A pattern ripgrep rejects, any other stderr line, a stderr tail that was cut short, a signal and an abort fail as before.
  *
  * The note travels from the tool body to its result text by the call's argument object: the Harness runs execute(exec.arguments, exec)
@@ -16,7 +16,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 export const HARNESS_SEARCH_PATCH = Object.freeze({
-  id: 'strata-fs-search-partial-v1',
+  id: 'strata-fs-search-partial-v2',
   package: '@deepseek-ai/dsh-tool-fs-search',
   version: '0.2.1-alpha.3',
   file: 'node_modules/@deepseek-ai/dsh-tool-fs-search/lib/index.js',
@@ -31,7 +31,7 @@ const HELPERS = `/**
 * found. When every stderr line is such an access error, the found results are returned and marked partial; anything else fails as before.
 */
 const strataPartialSearches = new WeakMap();
-const STRATA_UNREADABLE_LINE = /^rg: (.+?): (?:IO error for operation on .+|.*\\(os error (?:5|13)\\)\\s*|.*(?:Permission denied|Access is denied).*)$/;
+const STRATA_UNREADABLE_LINE = /^rg: (.+?): (?:IO error for operation on .+|.*\\(os error (?:2|3|5|13)\\)\\s*|.*(?:Permission denied|Access is denied).*)$/;
 function strataUnreadablePaths(text, lossy) {
 	if (lossy || /regex parse error|error parsing glob/i.test(text)) return null;
 	const lines = String(text).split(/\\r?\\n/).filter((line) => line.trim().length > 0);
@@ -48,8 +48,8 @@ function strataPartialText(args) {
 	const paths = args !== null && typeof args === "object" ? strataPartialSearches.get(args) : void 0;
 	if (paths === void 0 || paths.length === 0) return "";
 	const one = paths.length === 1, shown = paths.slice(0, 5).join(", ") + (paths.length > 5 ? ", ..." : "");
-	return one ? \`\\n\\n(Partial result: 1 folder could not be read and was skipped: \${shown}. Matches inside it are not listed.)\`
-		: \`\\n\\n(Partial result: \${paths.length} folders could not be read and were skipped: \${shown}. Matches inside them are not listed.)\`;
+	return one ? \`\\n\\n(Partial result: 1 path was unavailable and skipped: \${shown}. Its matches are not listed.)\`
+		: \`\\n\\n(Partial result: \${paths.length} paths were unavailable and skipped: \${shown}. Their matches are not listed.)\`;
 }
 `;
 
@@ -62,10 +62,10 @@ const EDITS = [
    '\t\t\tconst run = await runRipgrep(ctx, exec, "glob", buildGlobCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n\t\t\tif (run.unreadable !== void 0 && args !== null && typeof args === "object") strataPartialSearches.set(args, run.unreadable);\n'],
   ['\t\t\tconst run = await runRipgrep(ctx, exec, "grep", buildGrepCommand(parseGrepArgs(args)), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n',
    '\t\t\tconst run = await runRipgrep(ctx, exec, "grep", buildGrepCommand(parseGrepArgs(args)), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n\t\t\tif (run.unreadable !== void 0 && args !== null && typeof args === "object") strataPartialSearches.set(args, run.unreadable);\n'],
-  ['\t\t\t\ttext: renderGlobPaths(value.paths, caps, value.root)\n', '\t\t\t\ttext: renderGlobPaths(value.paths, caps, value.root) + strataPartialText(_args)\n'],
-  ['\t\t\t\ttext: renderGlobPaths(paths, caps, value.root, spillRef)\n', '\t\t\t\ttext: renderGlobPaths(paths, caps, value.root, spillRef) + strataPartialText(exec.arguments)\n'],
-  ['\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes))\n', '\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes)) + strataPartialText(_args)\n'],
-  ['\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef)\n', '\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef) + strataPartialText(exec.arguments)\n'],
+  ['\t\t\t\ttext: renderGlobPaths(value.paths, caps, value.root)\n', '\t\t\t\ttext: strataPartialText(_args) + renderGlobPaths(value.paths, caps, value.root)\n'],
+  ['\t\t\t\ttext: renderGlobPaths(paths, caps, value.root, spillRef)\n', '\t\t\t\ttext: strataPartialText(exec.arguments) + renderGlobPaths(paths, caps, value.root, spillRef)\n'],
+  ['\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes))\n', '\t\t\t\ttext: strataPartialText(_args) + formatRetainedGrep(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes))\n'],
+  ['\t\t\t\ttext: formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef)\n', '\t\t\t\ttext: strataPartialText(exec.arguments) + formatRetainedGrep(retainGrepMatches(matches, caps.maxMatches, caps.maxLineBytes), spillRef)\n'],
 ];
 
 /** The patched text of the pinned source (exported for the tests). Throws when an edit does not find its text exactly once. */

@@ -83,22 +83,41 @@ test('patched: every stderr line is an access error -> the found paths and match
   const glob = tools(mod, { exitCode: 2, stdout: join(cwd, 'target.txt') + '\n', stderr: denied(locked) + '\n' }).glob;
   const g = await call(glob, { pattern: '**/*.txt' });
   assert.deepEqual([...g.value.paths], ['target.txt']);
-  assert.match(g.text, /^target\.txt\n\n\(Partial result: 1 folder could not be read and was skipped: .*locked\. Matches inside it are not listed\.\)$/);
+  assert.match(g.text, /Partial result: 1 path was unavailable and skipped: .*locked/); assert.match(g.text, /target\.txt/);
   const grep = tools(mod, { exitCode: 2, stdout: grepLine(join(cwd, 'target.txt'), 1, 'match me') + '\n', stderr: `rg: ./a: Permission denied (os error 13)\nrg: ./b: Permission denied (os error 13)\n` }).grep;
   const r = await call(grep, { pattern: 'match me' });
   assert.equal(r.value.matches.length, 1);
-  assert.match(r.text, /match me[\s\S]*\(Partial result: 2 folders could not be read and were skipped: \.\/a, \.\/b\. Matches inside them are not listed\.\)$/);
+  assert.match(r.text, /Partial result: 2 paths were unavailable and skipped/); assert.match(r.text, /match me/);
   const none = await call(tools(mod, { exitCode: 2, stdout: '', stderr: denied(locked) }).glob, { pattern: '*.md' });
-  assert.match(none.text, /^No files found\n\n\(Partial result: 1 folder/, 'nothing found outside the folders it could not read: still partial');
+  assert.match(none.text, /Partial result: 1 path/, 'nothing found outside the folders it could not read: still partial');
   const clean = await call(tools(mod, { exitCode: 0, stdout: join(cwd, 'x.txt') + '\n' }).glob, { pattern: '*.txt' });
   assert.equal(clean.text, 'x.txt', 'a complete search has no note');
+});
+
+test('missing paths preserve matches as partial; mixed unknown errors still fail', async () => {
+  const mod = load(patchedSearchSource(original));
+  const missing = 'rg: ./gone.py: The system cannot find the path specified. (os error 3)';
+  const grep = tools(mod, { exitCode: 2, stdout: grepLine(join(cwd, 'target.txt'), 1, 'match me') + '\n', stderr: missing }).grep;
+  const r = await call(grep, { pattern: 'match me' });
+  assert.equal(r.value.matches.length, 1);
+  assert.match(r.text, /Partial result/);
+  await assert.rejects(call(tools(mod, { exitCode: 2, stdout: '', stderr: missing + '\nrg: unexpected failure' }).glob, { pattern: '*' }), /search failed/);
+});
+
+test('many vanished paths still return available grep matches', async () => {
+  const mod=load(patchedSearchSource(original));
+  const stderr=Array.from({length:116},(_,i)=>`rg: ./gone${i}: The system cannot find the path specified. (os error 3)`).join('\n');
+  const tool=tools(mod,{exitCode:2,stdout:grepLine(join(cwd,'target.txt'),1,'found')+'\n',stderr}).grep;
+  const result=await call(tool,{pattern:'found'});
+  assert.equal(result.value.matches.length,1);
+  assert.match(result.text,/Partial result: 116/);
 });
 
 test('more than five unreadable folders: five are named, then ", ..."', async () => {
   const mod = load(patchedSearchSource(original));
   const stderr = Array.from({ length: 7 }, (_, i) => denied(`C:\\d${i}`)).join('\r\n');
   const r = await call(tools(mod, { exitCode: 2, stdout: join(cwd, 'f.txt') + '\n', stderr }).glob, { pattern: '*.txt' });
-  assert.match(r.text, /7 folders could not be read and were skipped: C:\\d0, C:\\d1, C:\\d2, C:\\d3, C:\\d4, \.\.\.\. Matches inside them/);
+  assert.match(r.text, /7 paths were unavailable and skipped: C:\\d0, C:\\d1, C:\\d2, C:\\d3, C:\\d4, \.\.\.\. Their matches are not listed/);
 });
 
 test('patched: everything else fails as before', async () => {

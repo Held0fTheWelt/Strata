@@ -76,7 +76,7 @@ function testResult(call, content, fileChanges) {
 
 function fingerprint(call, message, fileChanges) {
   return createHash('sha256')
-    .update(JSON.stringify(canonical([message.isError === true, testResult(call, message.content, fileChanges) ?? [call, message.content]])))
+    .update(JSON.stringify(canonical([message.isError === true, testResult(call, message.content, fileChanges) ?? [call, message.content, ['read', 'grep', 'glob'].includes(call.name) ? fileChanges : 0]])))
     .digest('hex');
 }
 
@@ -89,6 +89,10 @@ export class ProgressGuard {
   progressed = false;
   waited = false;
   repeated = false;
+  lastRepeatedTool = null;
+  lastRepeatedFingerprint = null;
+  lastFingerprint = null;
+  lastTool = null;
   attempt = null;
   thinking = '';
   sinceThinkingCheck = 0;
@@ -132,11 +136,12 @@ export class ProgressGuard {
         this.calls.delete(message.toolCallId);
         if (WAIT_TOOLS.has(call.name)) { this.waited = true; break; }
         const key = fingerprint(call, message, this.fileChanges);
+        this.lastFingerprint = key; this.lastTool = call.name;
         const prior = this.recent.get(key) ?? 0;
         this.recent.delete(key);
         this.recent.set(key, prior + 1);
         if (this.recent.size > RECENT_RESULTS) this.recent.delete(this.recent.keys().next().value);
-        if (prior + 1 >= REPEATED_RESULT_LIMIT) this.repeated = true;
+        if (prior + 1 >= REPEATED_RESULT_LIMIT) { this.repeated = true; this.lastRepeatedTool = call.name; this.lastRepeatedFingerprint = key; }
         else if (prior === 0 && !message.isError) {
           if (call.name === 'edit' || call.name === 'write') this.fileChanges++;
           this.progress();

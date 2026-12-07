@@ -108,6 +108,29 @@ test('progress follows changed results and recognizes reordered arguments and re
   assert.equal(step(34, { path: 'x', offset: 0 }, 'same'), 'repeated-work');
 });
 
+test('a successful edit resets the repeated-read identity while actual loops remain bounded', () => {
+  const guard = new ProgressGuard();
+  const step = (id, name, args, result) => {
+    guard.observe({ type: 'tool/call', data: { callId: id, name, arguments: args } });
+    guard.observe({ type: 'tool/result', data: { message: { toolCallId: id, content: [{ type: 'text', text: result }], isError: false } } });
+    return guard.observe({ type: 'step/end' });
+  };
+  for (let i=0;i<3;i++) assert.equal(step('before'+i,'read',{path:'x'},'same'),null);
+  assert.equal(step('edit','edit',{path:'y'},'Changed'),null);
+  for (let i=0;i<3;i++) assert.equal(step('after'+i,'read',{path:'x'},'same'),null);
+  assert.equal(step('last','read',{path:'x'},'same'),'repeated-work');
+  assert.equal(guard.lastRepeatedTool,'read');
+});
+
+test('identical edits cannot repeatedly reset their own loop detection', () => {
+  const guard = new ProgressGuard();
+  for (let i=1;i<=4;i++) {
+    guard.observe({type:'tool/call',data:{callId:i,name:'edit',arguments:{path:'x',replacement:'same'}}});
+    guard.observe({type:'tool/result',data:{message:{toolCallId:i,content:[{type:'text',text:'Changed'}]}}});
+    assert.equal(guard.observe({type:'step/end'}),i===4?'repeated-work':null);
+  }
+});
+
 test('changing errors do not let a run retry indefinitely', () => {
   const guard = new ProgressGuard();
   for (let id = 1; id <= 12; id++) {
@@ -151,6 +174,34 @@ test('test outcome changes, successful edits and non-test shell output still cou
   }
 });
 
+test('a stalled agent receives steering and finishes through an alternative', { skip }, async t => {
+  const r = await rig(t);
+  writeFileSync(join(r.ws, 'fixture-0.txt'), 'fixture 0\n');
+  writeFileSync(join(r.ws, 'fixture-1.txt'), 'fixture 1\n');
+  const out=[];
+  await r.bridge.runTurn({ ...r.base('alternative', f => out.push(f)), mode:'plan', message:'SCRIPT:alternateread' });
+  assert.match(words(out), /Finished using the alternative/);
+  assert.equal(out.at(-1).noteReason, undefined);
+  assert.ok(r.logs.some(line => /seeking an alternative/.test(line)));
+});
+
+test('distinct setbacks receive more than two alternative attempts', { skip }, async t => {
+  const r=await rig(t);
+  for(let i=0;i<3;i++) writeFileSync(join(r.ws,`fixture-${i}.txt`),`fixture ${i}\n`);
+  const out=[];
+  await r.bridge.runTurn({...r.base('multiple-alternatives',f=>out.push(f)),mode:'plan',message:'SCRIPT:multialternative'});
+  assert.match(words(out),/Finished after three different alternatives/);
+  assert.ok(r.logs.filter(line=>/seeking an alternative/.test(line)).length>=3);
+});
+
+test('real Harness keeps live workspace grep matches with missing paths', {skip: skip || !process.env.AKDB_SEARCH_REPRO}, async t => {
+  const r=await rig(t); const out=[];
+  await r.bridge.runTurn({...r.base('real-search',f=>out.push(f)),workspacePath:process.env.AKDB_SEARCH_REPRO,mode:'plan',message:'SCRIPT:call grep {"pattern":"akdb_.*trigger|TRIGGER .*recognition"}'});
+  const card=out.find(f=>f.type==='agent-tool' && f.tool.name==='grep' && f.tool.state==='done');
+  assert.ok(card,'grep must finish and keep its matches');
+  assert.match(JSON.stringify(card),/Partial result/);
+});
+
 test('the real Harness stops repeated reads, while 14 distinct reads finish and report', { skip }, async t => {
   const r = await rig(t);
   for (let i = 0; i < 14; i++) writeFileSync(join(r.ws, `fixture-${i}.txt`), `fixture ${i}\n`);
@@ -159,7 +210,7 @@ test('the real Harness stops repeated reads, while 14 distinct reads finish and 
   await r.bridge.runTurn(run);
   assert.equal(repeat.at(-1).noteReason, 'repeated-work');
   const requests = directive => r.worker.requests.filter(q => q.directive === directive && q.toolNames.length);
-  assert.ok(requests('repeatread').length >= 4 && requests('repeatread').length <= 5);
+  assert.ok(requests('repeatread').length >= 8 && requests('repeatread').length <= 15);
   const attached = [];
   const replay = r.bridge.attach({ chatId: 'repeat', requestId: 'repeat-case', onFrame: f => attached.push(f) });
   assert.equal(replay.live, false);

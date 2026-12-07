@@ -870,7 +870,7 @@ ${note.text}`, key: note.key, values: note.values, noteReason: 'cut' });
       if (!noteReason && !cutEnd && guard && !failure && !turn.stopping && !turn.goalRun && !emptyCompletion) {
         noteReason = guard.silent({ ended: projector.ended, wrote: finalAnswer, acted: projector.tools.size > 0 });
       }
-      if (noteReason && !extra.some(f => f.type === 'plan' && f.event === 'proposed')) { const note = guardNote(noteReason); if (note) extra.push(note); }
+      if (noteReason && !extra.some(f => f.type === 'plan' && f.event === 'proposed')) { const note = guardNote(noteReason); if (note) extra.push(note); if (noteReason === 'repeated-work' && progress.lastRepeatedTool) extra.push({ type: 'delta', own: true, text: `\n\nRepeated tool: ${progress.lastRepeatedTool}` }); }
       for (const f of extra) emit(f);
       // The answer speed of a turn on this computer is the engine's own (tokens it produced over its decode time, as the Monitor shows it).
       const engine = !failure && route.kind === 'local' ? await engineSpeedOf(route, projector) : null;
@@ -938,9 +938,23 @@ ${note.text}`, key: note.key, values: note.values, noteReason: 'cut' });
       void finishTurn(`The agent lost the session stream: ${message}`);
     }
 
-    /** The guard says stop: end the turn the way Stop does, but as a normal end with a plain message (finishTurn). */
+    // Each distinct stalled result gets an alternative; returning to the same
+    // failed approach after steering does not invent a new alternative.
+    const alternativeFailures = new Set();
+    let alternativePending = false;
     function trip(reason) {
-      if (!reason || turn.guard || turn.finished || turn.stopping) return;
+      if (!reason || turn.guard || turn.finished || turn.stopping || alternativePending) return;
+      const failureKey = reason === 'repeated-work' ? progress.lastRepeatedFingerprint : progress.lastFingerprint;
+      if (['repeated-work', 'no-progress'].includes(reason) && failureKey && !alternativeFailures.has(failureKey) && typeof turn.steer === 'function') {
+        alternativeFailures.add(failureKey);
+        alternativePending = true;
+        const failedTool = (reason === 'repeated-work' ? progress.lastRepeatedTool : progress.lastTool) || 'the stalled operation';
+        log(`agent · seeking an alternative after ${reason}; tool ${failedTool}`);
+        progress.newInstruction();
+        const instruction = `The previous approach made no progress (${failedTool}). Do not repeat the same call. Choose a different permitted method to reach the original goal; preserve the user's constraints and existing work. Use direct file reads or a narrower search when appropriate. If the alternative fails, inspect the cause and try a different path. Continue while distinct alternatives exist; if none remain, explain the exact blocker.`;
+        void turn.steer(instruction).then(() => { alternativePending = false; }).catch(() => { alternativePending = false; trip(reason); });
+        return;
+      }
       turn.guard = reason;
       log(`agent · turn guard: ${reason} (searches ${guard?.searches ?? 0}, failed in a row ${guard?.failedInARow ?? 0}, plan rewrites ${guard?.rewrites ?? 0})`);
       void stop(chatId).catch(() => {});

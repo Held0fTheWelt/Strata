@@ -142,6 +142,19 @@ export async function startScriptedWorker({ port = 0, chunkDelayMs = 40, model =
       if (/biggest lever/.test(t) && !answered && last.role !== 'tool') return say(['{"step": 2, "why": "The layout decided in step 1 shapes everything after it."}']);
       if (/IMPROVEMENT PLAN/.test(t) && !answered && last.role !== 'tool') return say(['## Better path\n\n', '1. Improve the first attempt SCRIPT:goalstep\n', '2. Polish and check SCRIPT:goalstep\n']);
     }
+    if (directive?.[1] === 'multialternative') {
+      if (!(body.tools ?? []).length) return say(['Scripted title']);
+      const n = messages.filter(m => m.role === 'user' && /previous approach made no progress/.test(text(m))).length;
+      if (n >= 3) return say(['Finished after three different alternatives.']);
+      return toolCall('read', {file_path:`fixture-${n}.txt`});
+    }
+    if (directive?.[1] === 'alternateread') {
+      if (!(body.tools ?? []).length) return say(['Scripted title']);
+      const steered = messages.some(m => m.role === 'user' && /previous approach made no progress/.test(text(m)));
+      if (!steered) return toolCall('read', {file_path:'fixture-0.txt'});
+      if (last.role === 'tool' && /fixture 1/.test(text(last))) return say(['Finished using the alternative.']);
+      return toolCall('read', {file_path:'fixture-1.txt'});
+    }
     const guardCase = directive?.[1] === 'mixedguard'
       ? (directive[2].includes('#1') ? 'repeatread' : 'distinctreads')
       : directive?.[1];
