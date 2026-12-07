@@ -951,7 +951,7 @@ ${note.text}`, key: note.key, values: note.values, noteReason: 'cut' });
         const failedTool = (reason === 'repeated-work' ? progress.lastRepeatedTool : progress.lastTool) || 'the stalled operation';
         log(`agent · seeking an alternative after ${reason}; tool ${failedTool}`);
         progress.newInstruction();
-        const instruction = `The previous approach made no progress (${failedTool}). Do not repeat the same call. Choose a different permitted method to reach the original goal; preserve the user's constraints and existing work. Use direct file reads or a narrower search when appropriate. If the alternative fails, inspect the cause and try a different path. Continue while distinct alternatives exist; if none remain, explain the exact blocker.`;
+        const instruction = `The previous approach made no progress (${failedTool}). Inspect the actual last result and identify what it proves and what remains uncertain. Reproduce the smallest failing case when useful; inspect the existing implementation or documented contract before choosing a change. Form a specific hypothesis, choose a different permitted action, and test its result against the original goal, including a relevant countercase. Do not repeat an unchanged call. Preserve the user's constraints and existing work. Continue with new evidence and distinct approaches while they exist. If none remain, report the exact blocker and evidence; never claim an unverified result.`;
         void turn.steer(instruction).then(() => { alternativePending = false; }).catch(() => { alternativePending = false; trip(reason); });
         return;
       }

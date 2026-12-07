@@ -183,6 +183,7 @@ test('a stalled agent receives steering and finishes through an alternative', { 
   assert.match(words(out), /Finished using the alternative/);
   assert.equal(out.at(-1).noteReason, undefined);
   assert.ok(r.logs.some(line => /seeking an alternative/.test(line)));
+  assert.ok(r.worker.requests.some(request => request.raw.includes('Inspect the actual last result') && request.raw.includes('relevant countercase')), 'the agent receives the evidence-based recovery strategy');
 });
 
 test('distinct setbacks receive more than two alternative attempts', { skip }, async t => {
