@@ -23,7 +23,7 @@ FILES = {  # patched file -> bytes of the patched version (a stand-in; the test 
     "node_modules/@deepseek-ai/dsh-tool-fs-search/lib/index.js": b"// patched search\n",
     "node_modules/@deepseek-ai/dsh-mcp-client/lib/index.js": b"// patched mcp\n",
 }
-IDS = ["strata-pi-ai-context-safety-v2", "strata-fs-search-partial-v1", "strata-mcp-session-reconnect-v1"]
+IDS = ["strata-pi-ai-context-safety-v2", "strata-fs-search-partial-v3", "strata-mcp-session-reconnect-v1"]
 PKGS = ["@earendil-works/pi-ai", "@deepseek-ai/dsh-tool-fs-search", "@deepseek-ai/dsh-mcp-client"]
 
 
@@ -89,7 +89,7 @@ class GateTests(unittest.TestCase):
         code, text = self.run_gate(str(self.tmp / "h"))
         self.assertEqual(code, 1)
         self.assertIn("commit None", text)
-        self.assertIn("strata-fs-search-partial-v1 is missing", text)
+        self.assertIn("strata-fs-search-partial-v3 is missing", text)
         self.assertIn("strata-mcp-session-reconnect-v1 is missing", text)
         self.assertIn("dsh-mcp-client/lib/index.js hashes to", text)
 

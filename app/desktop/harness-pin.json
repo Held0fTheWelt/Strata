@@ -10,10 +10,10 @@
       "afterSha256": "fe657e357bdf1f32c686da1b7f06dc4dc91a2ad5e55d13a6850e63fb12b0d1fb"
     },
     {
-      "id": "strata-fs-search-partial-v1",
+      "id": "strata-fs-search-partial-v3",
       "package": "@deepseek-ai/dsh-tool-fs-search",
       "file": "node_modules/@deepseek-ai/dsh-tool-fs-search/lib/index.js",
-      "afterSha256": "548d2aba902a8328645bd241d64db93ccc701c475c82d0fdb45563f121a04571"
+      "afterSha256": "5348126331ba08fe4e8e4feea58adc6a3f952e6f1b31bc766d889ef352dd5e61"
     },
     {
       "id": "strata-mcp-session-reconnect-v1",
