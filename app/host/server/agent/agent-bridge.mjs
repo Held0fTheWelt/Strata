@@ -648,7 +648,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
         if (frame.tool.state === 'done' && (frame.tool.name === 'write' || frame.tool.name === 'edit')) { try { made = tracker.check(frame.tool.args?.file_path ?? frame.tool.args?.path, { explicit: true }); } catch { made = null; } }
         raw(frame);
         if (made) raw(made);
-        if (guard) trip(guard.card(frame.tool));
+        if (guard) trip(guard.card(frame.tool), frame.tool);
         groups.card(frame.tool, made);
         skills.card(frame.tool);
         return;
@@ -942,17 +942,21 @@ ${note.text}`, key: note.key, values: note.values, noteReason: 'cut' });
     // failed approach after steering does not invent a new alternative.
     const alternativeFailures = new Set();
     let alternativePending = false;
-    function trip(reason) {
+    function trip(reason, guardTool = null) {
       if (!reason || turn.guard || turn.finished || turn.stopping || alternativePending) return;
-      const failureKey = reason === 'repeated-work' ? progress.lastRepeatedFingerprint : progress.lastFingerprint;
-      if (['repeated-work', 'no-progress'].includes(reason) && failureKey && !alternativeFailures.has(failureKey) && typeof turn.steer === 'function') {
+      const guardedFailure = reason === 'searches-failed' || reason === 'goal-failures';
+      const failureKey = guardedFailure && guardTool
+        ? createHash('sha256').update(JSON.stringify([reason, guardTool.name, reason === 'goal-failures' ? guardTool.args : null, reason === 'goal-failures' ? progress.fileChanges : guardTool.result ?? null])).digest('hex')
+        : reason === 'repeated-work' ? progress.lastRepeatedFingerprint : progress.lastFingerprint;
+      if ((guardedFailure || ['repeated-work', 'no-progress'].includes(reason)) && failureKey && !alternativeFailures.has(failureKey) && typeof turn.steer === 'function') {
         alternativeFailures.add(failureKey);
         alternativePending = true;
-        const failedTool = (reason === 'repeated-work' ? progress.lastRepeatedTool : progress.lastTool) || 'the stalled operation';
+        const failedTool = guardTool?.name || (reason === 'repeated-work' ? progress.lastRepeatedTool : progress.lastTool) || 'the stalled operation';
         log(`agent · seeking an alternative after ${reason}; tool ${failedTool}`);
+        if (guardedFailure) guard.recover();
         progress.newInstruction();
         const instruction = `The previous approach made no progress (${failedTool}). Inspect the actual last result and identify what it proves and what remains uncertain. Reproduce the smallest failing case when useful; inspect the existing implementation or documented contract before choosing a change. Form a specific hypothesis, choose a different permitted action, and test its result against the original goal, including a relevant countercase. Do not repeat an unchanged call. Preserve the user's constraints and existing work. Continue with new evidence and distinct approaches while they exist. If none remain, report the exact blocker and evidence; never claim an unverified result.`;
-        void turn.steer(instruction).then(() => { alternativePending = false; }).catch(() => { alternativePending = false; trip(reason); });
+        void turn.steer(instruction).then(() => { alternativePending = false; }).catch(() => { alternativePending = false; trip(reason, guardTool); });
         return;
       }
       turn.guard = reason;

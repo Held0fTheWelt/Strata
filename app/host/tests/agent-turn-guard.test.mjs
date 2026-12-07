@@ -195,6 +195,29 @@ test('distinct setbacks receive more than two alternative attempts', { skip }, a
   assert.ok(r.logs.filter(line=>/seeking an alternative/.test(line)).length>=3);
 });
 
+test('a failed web provider gets an alternative before the guard stops the turn', { skip }, async t => {
+  const r = await rig(t); const out = [];
+  writeFileSync(join(r.ws, 'fixture-1.txt'), 'fixture 1\n');
+  await r.bridge.runTurn({ ...r.base('web-alternative', f => out.push(f)), message: 'SCRIPT:searchalternative' });
+  assert.match(words(out), /Finished after using the local evidence/);
+  assert.ok(r.logs.some(line => /seeking an alternative after searches-failed/.test(line)));
+});
+
+test('a goal with a repeated tool failure gets an alternative before it is paused', { skip }, async t => {
+  const r = await rig(t); const out = [];
+  writeFileSync(join(r.ws, 'fixture-1.txt'), 'fixture 1\n');
+  await r.bridge.runTurn({ ...r.base('goal-alternative', f => out.push(f)), goal: { action: 'create', objective: 'SCRIPT:goalalternative', maxRounds: 2 } });
+  assert.ok(r.logs.some(line => /seeking an alternative after goal-failures/.test(line)));
+  assert.ok(out.some(f => f.type === 'agent-tool' && f.tool.name === 'read' && f.tool.state === 'done' && JSON.stringify(f.tool).includes('fixture-1')));
+});
+
+test('a goal that repeats the same failure after steering stops without an endless loop', { skip }, async t => {
+  const r = await rig(t); const out = [];
+  await r.bridge.runTurn({ ...r.base('goal-stuck', f => out.push(f)), goal: { action: 'create', objective: 'SCRIPT:goalstuck', maxRounds: 2 } });
+  assert.equal(r.logs.filter(line => /seeking an alternative after goal-failures/.test(line)).length, 1);
+  assert.ok(r.logs.some(line => /turn guard: goal-failures/.test(line)));
+});
+
 test('real Harness keeps live workspace grep matches with missing paths', {skip: skip || !process.env.AKDB_SEARCH_REPRO}, async t => {
   const r=await rig(t); const out=[];
   await r.bridge.runTurn({...r.base('real-search',f=>out.push(f)),workspacePath:process.env.AKDB_SEARCH_REPRO,mode:'plan',message:'SCRIPT:call grep {"pattern":"akdb_.*trigger|TRIGGER .*recognition"}'});
@@ -275,12 +298,12 @@ test('a looping helper stops while an independent helper finishes its work', { s
   assert.equal(frames.at(-1).type, 'done');
 });
 
-test('a search-heavy /plan on a web that keeps refusing stops after 3 failed searches, proposes the plan it has, and says why', { skip }, async (t) => {
+test('a search-heavy /plan gets an alternative, then stops the repeated failed provider and explains why', { skip }, async (t) => {
   const r = await rig(t);
   const out = [];
   await r.bridge.planCommand({ ...r.base('p1', f => out.push(f)), line: 'SCRIPT:searchloop' });
   const cards = out.filter(f => f.type === 'agent-tool' && f.tool.name === 'web_search' && ['done', 'error'].includes(f.tool.state));
-  assert.ok(cards.length >= 3 && cards.length <= 4, `searches stopped at the limit (${cards.length})`);
+  assert.ok(cards.length >= 3 && cards.length <= 7, `the same failed provider was not retried indefinitely (${cards.length})`);
   assert.ok(cards.some(f => /Web search is limited right now/.test(f.tool.result ?? '')), 'the tool said web search is limited');
   assert.equal(out.filter(f => f.type === 'error').length, 0, 'not an error: a normal end');
   const done = out.find(f => f.type === 'done');
@@ -290,7 +313,8 @@ test('a search-heavy /plan on a web that keeps refusing stops after 3 failed sea
   assert.equal(plan.plan.steps.length, 3);
   assert.equal(plan.plan.caution, GUARD_NOTES['searches-failed'], 'and the card says why it stopped early');
   const requests = r.worker.requests.filter(q => q.directive === 'searchloop');
-  assert.ok(requests.length <= 5, `the model was not asked again and again (${requests.length} requests)`);
+  assert.ok(requests.length <= 8, `the model was not asked again and again (${requests.length} requests)`);
+  assert.ok(r.logs.some(l => /seeking an alternative after searches-failed/.test(l)));
   assert.ok(r.logs.some(l => /turn guard: searches-failed/.test(l)));
 });
 

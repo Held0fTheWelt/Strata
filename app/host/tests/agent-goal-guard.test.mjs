@@ -29,6 +29,16 @@ test('the same call failing four times pauses it, even with other work in betwee
   assert.equal(g.card(call('bash', same, 'error')), 'goal-failures');
 });
 
+test('recovery resets the failed-call guard without counting a denial as a failure', () => {
+  const g = new GoalGuard();
+  for (let i = 0; i < 4; i++) g.card(call('read', { path: 'missing' }, 'error'));
+  assert.equal(g.reason, 'goal-failures');
+  g.recover();
+  assert.equal(g.reason, null);
+  assert.equal(g.card(call('read', { path: 'other' }, 'denied')), null);
+  assert.equal(g.card(call('read', { path: 'other' }, 'done')), null);
+});
+
 test('a denied call, a running card and the same card seen twice are not counted', () => {
   const g = new GoalGuard();
   for (let i = 0; i < 20; i++) assert.equal(g.card(call('write', { path: 'x' }, 'denied')), null);
@@ -54,7 +64,7 @@ test('the sentence is the approved one, with its interface key', () => {
 test('the bridge gives a goal turn the goal guard; a trip stops the turn, and stop() pauses the goal', () => {
   const src = readFileSync(new URL('../server/agent/agent-bridge.mjs', import.meta.url), 'utf8');
   assert.match(src, /guard = goal \? new GoalGuard\(\) : new TurnGuard\(\{ plan: !!planTask \}\)/);
-  const trip = src.slice(src.indexOf('function trip(reason)'), src.indexOf('function handle(item)'));
+  const trip = src.slice(src.indexOf('function trip(reason'), src.indexOf('function handle(item)'));
   assert.match(trip, /turn\.guard = reason/);
   assert.match(trip, /void stop\(chatId\)/);
   const stop = src.slice(src.indexOf('async function stop(chatId'), src.indexOf('function turnOf(chatId'));

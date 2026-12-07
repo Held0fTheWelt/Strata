@@ -142,6 +142,28 @@ export async function startScriptedWorker({ port = 0, chunkDelayMs = 40, model =
       if (/biggest lever/.test(t) && !answered && last.role !== 'tool') return say(['{"step": 2, "why": "The layout decided in step 1 shapes everything after it."}']);
       if (/IMPROVEMENT PLAN/.test(t) && !answered && last.role !== 'tool') return say(['## Better path\n\n', '1. Improve the first attempt SCRIPT:goalstep\n', '2. Polish and check SCRIPT:goalstep\n']);
     }
+    if (directive?.[1] === 'searchalternative') {
+      if (!(body.tools ?? []).length) return say(['Scripted title']);
+      const steered = messages.some(m => m.role === 'user' && /previous approach made no progress/.test(text(m)));
+      if (!steered) return toolCall('web_search', { queries: ['the same unavailable web source'] });
+      if (last.role === 'tool' && /fixture 1/.test(text(last))) return say(['Finished after using the local evidence.']);
+      return toolCall('read', {file_path:'fixture-1.txt'});
+    }
+    if (directive?.[1] === 'goalstuck') {
+      if (!(body.tools ?? []).length) return say(['Scripted title']);
+      return toolCall('read', {file_path:'missing-goal-fixture.txt'});
+    }
+    if (directive?.[1] === 'goalalternative') {
+      if (!(body.tools ?? []).length) return say(['Scripted title']);
+      const steered = messages.some(m => m.role === 'user' && /previous approach made no progress/.test(text(m)));
+      if (!steered) return toolCall('read', {file_path:'missing-goal-fixture.txt'});
+      if (!toolMessages.some(m => /fixture 1/.test(text(m)))) return toolCall('read', {file_path:'fixture-1.txt'});
+      const response = toolMessages.map(text).findLast(t => /"id"\s*:\s*"[^"]+"/.test(t) && /"revision"\s*:\s*\d+/.test(t));
+      if (!response) return toolCall('get_goal', {});
+      const id = /"id"\s*:\s*"([^"]+)"/.exec(response)?.[1]; const revision = Number(/"revision"\s*:\s*(\d+)/.exec(response)?.[1] ?? 1);
+      if (last.role === 'tool' && !/goal.*complete/i.test(text(last))) return toolCall('update_goal', { goal_id: id, revision, action: 'complete' });
+      return say(['Goal finished after the alternative.']);
+    }
     if (directive?.[1] === 'multialternative') {
       if (!(body.tools ?? []).length) return say(['Scripted title']);
       const n = messages.filter(m => m.role === 'user' && /previous approach made no progress/.test(text(m))).length;

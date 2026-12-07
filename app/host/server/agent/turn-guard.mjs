@@ -62,6 +62,8 @@ export class TurnGuard {
 
   #fire(reason) { this.reason ??= reason; return this.reason; }
 
+  recover() { this.reason = null; this.searches = 0; this.failedInARow = 0; this.failedTotal = 0; this.rewrites = 0; this.written = ''; }
+
   /** A tool card frame (`agent-tool`). Counts a search once, when it has finished. Returns the reason to stop, or null. */
   card(tool) {
     if (this.reason || !tool || !SEARCH_TOOLS.has(tool.name)) return this.reason;
@@ -117,6 +119,8 @@ export class GoalGuard {
   }
 
   #fire(reason) { this.reason ??= reason; return this.reason; }
+
+  recover() { this.reason = null; this.failedInARow = 0; this.byCall.clear(); }
 
   /** A tool card frame (`agent-tool`), counted once when it has finished. Returns the reason to stop, or null. */
   card(tool) {
