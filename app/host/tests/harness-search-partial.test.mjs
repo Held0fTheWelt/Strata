@@ -113,6 +113,21 @@ test('many vanished paths still return available grep matches', async () => {
   assert.match(result.text,/Partial result: 116/);
 });
 
+test('grep context supports standard names and CLI aliases with safe bounds', async () => {
+  const mod=load(patchedSearchSource(original));
+  for (const [name,flag] of [['-A','--after-context=28'],['-B','--before-context=28'],['-C','--context=28'],['after','--after-context=28']]) {
+    const args=mod.parseGrepArgs({pattern:'needle',[name]:28});
+    assert.ok(mod.buildGrepCommand(args).includes(flag));
+  }
+  assert.throws(()=>mod.parseGrepArgs({pattern:'x',after:101}),/integer from 0 to 100/);
+  assert.throws(()=>mod.parseGrepArgs({pattern:'x','-A':-1}),/integer from 0 to 100/);
+  const match=grepLine(join(cwd,'t.txt'),1,'needle');
+  const context=JSON.stringify({type:'context',data:{path:{text:join(cwd,'t.txt')},lines:{text:'next line\n'},line_number:2}});
+  const grep=tools(mod,{exitCode:0,stdout:match+'\n'+context+'\n'}).grep;
+  const r=await call(grep,{pattern:'needle','-A':1});
+  assert.match(r.text,/needle/); assert.match(r.text,/next line/);
+});
+
 test('more than five unreadable folders: five are named, then ", ..."', async () => {
   const mod = load(patchedSearchSource(original));
   const stderr = Array.from({ length: 7 }, (_, i) => denied(`C:\\d${i}`)).join('\r\n');

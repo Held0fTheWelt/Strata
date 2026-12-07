@@ -202,6 +202,14 @@ test('real Harness keeps live workspace grep matches with missing paths', {skip:
   assert.match(JSON.stringify(card),/Partial result/);
 });
 
+test('real Harness returns requested grep context', { skip }, async t => {
+  const r=await rig(t); const out=[];
+  writeFileSync(join(r.ws,'context.txt'),'needle\nfirst context\nsecond context\n');
+  await r.bridge.runTurn({...r.base('real-context',f=>out.push(f)),mode:'plan',message:'SCRIPT:call grep {"pattern":"needle","path":"context.txt","-A":2}'});
+  const card=out.find(f=>f.type==='agent-tool' && f.tool.name==='grep' && f.tool.state==='done');
+  assert.ok(card,'grep must finish'); assert.match(String(card.tool.result),/second context/);
+});
+
 test('the real Harness stops repeated reads, while 14 distinct reads finish and report', { skip }, async t => {
   const r = await rig(t);
   for (let i = 0; i < 14; i++) writeFileSync(join(r.ws, `fixture-${i}.txt`), `fixture ${i}\n`);

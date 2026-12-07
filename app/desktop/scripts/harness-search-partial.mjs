@@ -16,7 +16,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 export const HARNESS_SEARCH_PATCH = Object.freeze({
-  id: 'strata-fs-search-partial-v2',
+  id: 'strata-fs-search-partial-v3',
   package: '@deepseek-ai/dsh-tool-fs-search',
   version: '0.2.1-alpha.3',
   file: 'node_modules/@deepseek-ai/dsh-tool-fs-search/lib/index.js',
@@ -56,6 +56,13 @@ function strataPartialText(args) {
 /** [old, new] pairs, each `old` present exactly once in the pinned source. */
 const EDITS = [
   ['let rgPathPromise;\n', `${HELPERS}let rgPathPromise;\n`],
+  ['\tif (args.include !== void 0) validateInclude(args.include);\n\treturn {\n\t\tpattern: args.pattern,',
+   '\tif (args.include !== void 0) validateInclude(args.include);\n\tconst context = {};\n\tfor (const [name, alias] of [["after", "-A"], ["before", "-B"], ["context", "-C"]]) {\n\t\tconst v = args[name] ?? args[alias];\n\t\tif (v !== void 0) { if (!Number.isInteger(v) || v < 0 || v > 100) throw new Error(`${name} must be an integer from 0 to 100`); context[name] = v; }\n\t}\n\treturn {\n\t\t...context,\n\t\tpattern: args.pattern,'],
+  ['\tconst parts = ["--json", `--regexp=${input.pattern}`];\n\tif (input.include !== void 0)',
+   '\tconst parts = ["--json", `--regexp=${input.pattern}`];\n\tfor (const [name, flag] of [["after", "--after-context"], ["before", "--before-context"], ["context", "--context"]]) if (input[name] !== void 0) parts.push(`${flag}=${input[name]}`);\n\tif (input.include !== void 0)'],
+  ['\tif (record.type !== "match") return void 0;', '\tif (record.type !== "match" && record.type !== "context") return void 0;'],
+  ['\t\t\tinclude: {\n\t\t\t\ttype: "string",\n\t\t\t\tdescription: "One glob filter for which files to search (e.g. \\"*.ts\\", \\"*.{js,jsx}\\"). Not a list; negation is not supported."\n\t\t\t}\n\t\t},',
+   '\t\t\tinclude: {\n\t\t\t\ttype: "string",\n\t\t\t\tdescription: "One glob filter for which files to search (e.g. \\"*.ts\\", \\"*.{js,jsx}\\"). Not a list; negation is not supported."\n\t\t\t},\n\t\t\tafter: { type: "integer", description: "Lines after each match, from 0 to 100." },\n\t\t\tbefore: { type: "integer", description: "Lines before each match, from 0 to 100." },\n\t\t\tcontext: { type: "integer", description: "Lines before and after each match, from 0 to 100." },\n\t\t\t"-A": { type: "integer", description: "Alias for after." },\n\t\t\t"-B": { type: "integer", description: "Alias for before." },\n\t\t\t"-C": { type: "integer", description: "Alias for context." }\n\t\t},'],
   ['\tif (outcome.exitCode !== 0 && outcome.exitCode !== 1) throw classifyRunFailure(toolName, outcome.exitCode, stderr.text, stderr.lossy);\n\treturn {\n\t\tstdout: completeStdout(toolName, stdout, rawOutputMaxBytes),\n\t\tnoMatches: outcome.exitCode === 1,\n\t\tworkdir\n\t};',
    '\tconst unreadable = outcome.exitCode === 2 ? strataUnreadablePaths(stderr.text, stderr.lossy) : null;\n\tif (outcome.exitCode !== 0 && outcome.exitCode !== 1 && unreadable === null) throw classifyRunFailure(toolName, outcome.exitCode, stderr.text, stderr.lossy);\n\tconst complete = completeStdout(toolName, stdout, rawOutputMaxBytes);\n\treturn {\n\t\tstdout: complete,\n\t\tnoMatches: outcome.exitCode === 1 || unreadable !== null && complete.trim().length === 0,\n\t\tworkdir,\n\t\t...unreadable !== null ? { unreadable } : {}\n\t};'],
   ['\t\t\tconst run = await runRipgrep(ctx, exec, "glob", buildGlobCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes);\n',
