@@ -175,7 +175,28 @@ class CombinedFigure(unittest.TestCase):
         reader = folder / "mmproj-F16.gguf"
         for path, size in ((model, 22_853_663_008), (reader if reader_done else reader.with_name(reader.name + ".part"), 899_283_584)):
             with open(path, "wb") as f:
-                f.truncate(size)
+                if sys.platform == "win32":
+                    # Windows truncate reserves the full size unless the file is marked sparse first.
+                    import ctypes
+                    import msvcrt
+                    from ctypes import wintypes
+                    device_io = ctypes.WinDLL("kernel32", use_last_error=True).DeviceIoControl
+                    device_io.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                          wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+                    device_io.restype = wintypes.BOOL
+                    returned = wintypes.DWORD()
+                    handle = msvcrt.get_osfhandle(f.fileno())
+                    if not device_io(handle, 0x000900C4, None, 0, None, 0, ctypes.byref(returned), None):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+                    kernel.SetFilePointerEx.argtypes = [wintypes.HANDLE, ctypes.c_longlong, ctypes.POINTER(ctypes.c_longlong), wintypes.DWORD]
+                    kernel.SetFilePointerEx.restype = wintypes.BOOL
+                    kernel.SetEndOfFile.argtypes = [wintypes.HANDLE]
+                    kernel.SetEndOfFile.restype = wintypes.BOOL
+                    if not kernel.SetFilePointerEx(handle, size, None, 0) or not kernel.SetEndOfFile(handle):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                else:
+                    f.truncate(size)
         return [{"path": str(model), "bytes": 22_853_663_008, "role": "model"},
                 {"path": str(reader), "bytes": 899_283_584, "role": "vision"}]
 
